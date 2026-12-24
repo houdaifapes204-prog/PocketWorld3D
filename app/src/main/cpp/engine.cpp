@@ -258,7 +258,7 @@ void buildChunk(Chunk&c,int detail){
         auto sample=[](float x,float z){
             const float h=terrainHeight(x,z),road=std::sin(z*.035f)*3.f,stream=riverCenter(z);
             float r,g,b;
-            if(std::fabs(x-road)<1.15f){r=.57f;g=.43f;b=.29f;}
+            if(std::fabs(x-road)<1.15f||(x>1.f&&x<22.f&&std::fabs(z-15.f)<1.15f)||(z>-1.f&&z<31.f&&std::fabs(x-19.f)<1.15f)){r=.57f;g=.43f;b=.29f;}
             else if(std::fabs(x-stream)<2.7f){r=.42f;g=.48f;b=.34f;}
             else if(h>.48f){r=.52f;g=.55f;b=.39f;}
             else{r=.43f;g=.63f;b=.34f;}
