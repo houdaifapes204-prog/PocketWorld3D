@@ -34,6 +34,23 @@ uint32_t hash2(int x,int z) {
     uint32_t h=(uint32_t)x*374761393u+(uint32_t)z*668265263u;
     h=(h^(h>>13))*1274126177u; return h^(h>>16);
 }
+bool blockedByTree(float x,float z) {
+    const int cx=(int)std::floor(x/CHUNK_SIZE);
+    const int cz=(int)std::floor(z/CHUNK_SIZE);
+    for(int cz0=cz-1;cz0<=cz+1;cz0++) for(int cx0=cx-1;cx0<=cx+1;cx0++) {
+        for(int gz=0;gz<4;gz++) for(int gx=0;gx<4;gx++) {
+            const int worldGX=cx0*4+gx, worldGZ=cz0*4+gz;
+            const uint32_t h=hash2(worldGX,worldGZ);
+            if(h%100<28) continue;
+            const float tx=cx0*CHUNK_SIZE+4.f+gx*7.7f+((h&255)/255.f-.5f)*2.2f;
+            const float tz=cz0*CHUNK_SIZE+4.f+gz*7.7f+(((h>>8)&255)/255.f-.5f)*2.2f;
+            if(std::fabs(tx-std::sin(tz*.035f)*3.f)<3.3f) continue;
+            const float dx=x-tx,dz=z-tz;
+            if(dx*dx+dz*dz<.55f*.55f) return true;
+        }
+    }
+    return false;
+}
 void tri(std::vector<V>&o,const V&a,const V&b,const V&c){o.push_back(a);o.push_back(b);o.push_back(c);}
 V point(float x,float y,float z,float r,float g,float b) {
     float nx,ny,nz;normalAt(x,z,nx,ny,nz);return{x,y,z,nx,ny,nz,r,g,b};
@@ -174,8 +191,14 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeResi
     viewW=std::max(1,(int)w);viewH=std::max(1,(int)h);glViewport(0,0,viewW,viewH);
 }
 extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeTouch(JNIEnv*,jclass,jfloat dx,jfloat dy,jint action){
-    if(action==1){yaw-=dx*4.6f;float step=std::clamp(-dy*48.f,-2.5f,2.5f);playerX+=std::sin(yaw)*step;playerZ-=std::cos(yaw)*step;
-        playerX=std::clamp(playerX,-100000.f,100000.f);playerZ=std::clamp(playerZ,-100000.f,100000.f);}
+    if(action==1){
+        yaw-=dx*4.6f;
+        const float step=std::clamp(-dy*48.f,-2.5f,2.5f);
+        const float nextX=std::clamp(playerX+std::sin(yaw)*step,-100000.f,100000.f);
+        const float nextZ=std::clamp(playerZ-std::cos(yaw)*step,-100000.f,100000.f);
+        // Simple trunk collision keeps the player from walking straight through trees.
+        if(!blockedByTree(nextX,nextZ)){playerX=nextX;playerZ=nextZ;}
+    }
 }
 extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRender(JNIEnv*,jclass,jfloat){
     if(!program)return;ensureChunks();glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
