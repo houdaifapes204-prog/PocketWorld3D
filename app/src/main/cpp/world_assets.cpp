@@ -4,6 +4,7 @@
 #include <android/log.h>
 #include <algorithm>
 #include <cstdint>
+#include <cmath>
 #include <cstring>
 #include <unordered_map>
 #include <vector>
@@ -11,7 +12,6 @@
 #define CGLTF_IMPLEMENTATION
 #include "third_party/cgltf.h"
 #define STB_IMAGE_IMPLEMENTATION
-#define STBI_ONLY_PNG
 #define STBI_NO_STDIO
 #include "third_party/stb_image.h"
 
