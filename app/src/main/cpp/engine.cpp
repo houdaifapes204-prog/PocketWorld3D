@@ -107,18 +107,39 @@ void buildChunk(Chunk&c,int detail){
     upload(forest,c.forest,c.forestCount);
 }
 void ensureChunks(){
-    int cx=(int)std::floor(playerX/CHUNK_SIZE),cz=(int)std::floor(playerZ/CHUNK_SIZE);
-    for(int dz=-1;dz<=1;dz++)for(int dx=-1;dx<=1;dx++){
-        int x=cx+dx,z=cz+dz;bool found=false;
-        for(const auto&c:chunks)if(c.x==x&&c.z==z){found=true;break;}
-        if(!found){Chunk c{};c.x=x;c.z=z;buildChunk(c,(dx==0&&dz==0)?24:14);chunks.push_back(c);LOGI("Loaded world chunk %d,%d",x,z);}
-    }
+    const int cx=(int)std::floor(playerX/CHUNK_SIZE);
+    const int cz=(int)std::floor(playerZ/CHUNK_SIZE);
+
+    // Release chunks outside the 3x3 active window before allocating replacements.
     for(size_t i=0;i<chunks.size();){
         if(std::abs(chunks[i].x-cx)>1||std::abs(chunks[i].z-cz)>1){
-            glDeleteBuffers(1,&chunks[i].ground);glDeleteBuffers(1,&chunks[i].forest);
+            glDeleteBuffers(1,&chunks[i].ground);
+            glDeleteBuffers(1,&chunks[i].forest);
             LOGI("Released world chunk %d,%d",chunks[i].x,chunks[i].z);
             chunks.erase(chunks.begin()+i);
         }else ++i;
+    }
+
+    // Build at most one missing chunk per frame. This avoids a large first-frame
+    // stall and spreads replacement work across frames while the player walks.
+    static const int offsets[9][2] = {
+        {0,0}, {0,-1}, {1,0}, {0,1}, {-1,0},
+        {1,-1}, {1,1}, {-1,1}, {-1,-1}
+    };
+    for(const auto &offset : offsets){
+        const int x=cx+offset[0], z=cz+offset[1];
+        bool found=false;
+        for(const auto &chunk : chunks){
+            if(chunk.x==x && chunk.z==z){found=true;break;}
+        }
+        if(!found){
+            Chunk chunk{};
+            chunk.x=x; chunk.z=z;
+            buildChunk(chunk,(offset[0]==0 && offset[1]==0)?24:14);
+            chunks.push_back(chunk);
+            LOGI("Loaded world chunk %d,%d (active=%d)",x,z,(int)chunks.size());
+            break;
+        }
     }
 }
 void bindMesh(GLuint b){
