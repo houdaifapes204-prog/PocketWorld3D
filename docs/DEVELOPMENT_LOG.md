@@ -15,6 +15,15 @@
 - Added camera pitch control while preserving tree-trunk collision.
 - Updated the renderer to apply a model transform to the player mesh.
 
+
+## 2026-12-25 — Player model and split controls (committed)
+- Added a separate procedural explorer mesh with jacket, head, backpack, arms, legs and boots; it is uploaded once to a static GPU buffer.
+- Added independent left-side movement/strafe and right-side camera yaw/pitch controls.
+- Updated the vertex shader and model transform path so the player is rendered in world space with lighting and distance fog.
+- Updated the Android HUD instructions for the split touch zones.
+- Static source checks confirm the player mesh, model uniform, draw call and touch split are present.
+- GitHub Actions has not reported a run for the newest commits, so Android/NDK compilation and APK output remain unverified.
+
 ## Next
 1. Verify the corrected Android SDK workflow and reach Gradle/NDK compilation.
 2. Replace procedural placeholder character and trees with optimized, properly licensed glTF/GLB assets.
