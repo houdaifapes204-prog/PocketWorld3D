@@ -29,6 +29,11 @@
 - Updated architecture and README notes to reflect simultaneous touch support.
 - This change is source-committed; Android compilation and on-device behavior still need verification.
 
+## 2026-12-25 — Collision sweep
+- Changed player movement from a single destination check to short swept steps (up to 0.18 world units each).
+- This reduces collision tunneling when a quick finger drag moves the player across a tree trunk.
+- Source change committed; build and device behavior are still unverified.
+
 ## Next
 1. Verify the corrected Android SDK workflow and reach Gradle/NDK compilation.
 2. Replace procedural placeholder character and trees with optimized, properly licensed glTF/GLB assets.
