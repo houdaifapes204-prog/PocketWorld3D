@@ -16,10 +16,10 @@
 
 ## Player and camera
 - The player is a separate static low-poly explorer mesh transformed into world space each frame.
-- Left-side touch drag moves forward/back and strafes; right-side drag controls camera yaw and pitch.
+- Simultaneous touch pointers are tracked independently by pointer ID: left-side drag moves/strafe, right-side drag controls camera yaw and pitch.
 - The camera follows the player over the procedural terrain.
 - Lightweight trunk collision prevents walking directly through generated trees.
-- This is an early controller; dedicated movement/look zones, slopes, and richer collision shapes remain future work.
+- This remains an early controller; movement acceleration, slope handling, and richer collision shapes are future work.
 
 ## Rendering
 The renderer uses a compact interleaved vertex format (position, normal, RGB), a single shader program, and static mesh buffers. Directional lighting and distance fog provide basic depth cues. Tree and terrain geometry are procedural placeholders until the glTF/GLB asset pipeline is added.
