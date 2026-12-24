@@ -28,7 +28,8 @@ const char* MODEL_PATHS[M_COUNT]={
     "models/rock.glb","models/rock_large.glb","models/bush_green.glb",
     "models/grass_tuft_green.glb","models/reeds.glb","models/small_farmhouse.glb",
     "models/barn.glb","models/wooden_bridge.glb","models/waterfall.glb",
-    "models/pond_with_pier.glb"
+    "models/pond_with_pier.glb","models/country_cabin.glb","models/old_general_store.glb",
+    "models/farm_windmill.glb","models/farm_gate.glb","models/stone_arch_bridge.glb"
 };
 struct Prop {
     int model=0;
