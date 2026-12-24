@@ -9,12 +9,13 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.graphics.Color;
 import android.view.Gravity;
+import android.util.SparseArray;
+import android.util.SparseIntArray;
 
 public final class MainActivity extends Activity {
     private WorldView world;
-    private float lastX, lastY;
-    private boolean dragging;
-    private int touchMode = 1;
+    private final SparseArray<float[]> lastTouch = new SparseArray<>();
+    private final SparseIntArray touchModes = new SparseIntArray();
 
     static {
         System.loadLibrary("pocketworld");
@@ -61,22 +62,42 @@ public final class MainActivity extends Activity {
         setContentView(root);
 
         world.setOnTouchListener((v, event) -> {
-            float x = event.getX() / Math.max(1f, v.getWidth());
-            float y = event.getY() / Math.max(1f, v.getHeight());
-            if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                lastX = x; lastY = y; dragging = true;
-                touchMode = event.getX() < v.getWidth() * 0.48f ? 1 : 2;
-                nativeTouch(0f, 0f, 0);
+            final int action = event.getActionMasked();
+            final int index = event.getActionIndex();
+
+            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+                final int pointerId = event.getPointerId(index);
+                final float x = event.getX(index) / Math.max(1f, v.getWidth());
+                final float y = event.getY(index) / Math.max(1f, v.getHeight());
+                lastTouch.put(pointerId, new float[]{x, y});
+                touchModes.put(pointerId, event.getX(index) < v.getWidth() * 0.48f ? 1 : 2);
                 return true;
             }
-            if (event.getAction() == MotionEvent.ACTION_MOVE && dragging) {
-                nativeTouch(x - lastX, y - lastY, touchMode);
-                lastX = x; lastY = y;
+
+            if (action == MotionEvent.ACTION_MOVE) {
+                for (int i = 0; i < event.getPointerCount(); i++) {
+                    final int pointerId = event.getPointerId(i);
+                    final float[] previous = lastTouch.get(pointerId);
+                    if (previous == null) continue;
+                    final float x = event.getX(i) / Math.max(1f, v.getWidth());
+                    final float y = event.getY(i) / Math.max(1f, v.getHeight());
+                    nativeTouch(x - previous[0], y - previous[1], touchModes.get(pointerId, 1));
+                    previous[0] = x;
+                    previous[1] = y;
+                }
                 return true;
             }
-            if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
-                dragging = false;
-                nativeTouch(0f, 0f, 2);
+
+            if (action == MotionEvent.ACTION_POINTER_UP) {
+                final int pointerId = event.getPointerId(index);
+                lastTouch.remove(pointerId);
+                touchModes.delete(pointerId);
+                return true;
+            }
+
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                lastTouch.clear();
+                touchModes.clear();
                 return true;
             }
             return true;
