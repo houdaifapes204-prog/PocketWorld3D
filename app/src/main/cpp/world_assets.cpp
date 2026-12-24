@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstring>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #define CGLTF_IMPLEMENTATION
@@ -329,9 +330,9 @@ bool loadCharacter(AAssetManager*manager,const char*path,CharacterAsset&out){
 
     for(cgltf_size ai=0;ai<data->animations_count;ai++){
         const cgltf_animation&src=data->animations[ai];
-        const bool idle=(src.name&&std::strstr(src.name,"Idle"));
-        const bool walk=(src.name&&std::strstr(src.name,"Walk"));
-        const bool run=(src.name&&std::strstr(src.name,"Run"));
+        const bool idle=(src.name&&std::strcmp(src.name,"CharacterArmature|Idle")==0);
+        const bool walk=(src.name&&std::strcmp(src.name,"CharacterArmature|Walk")==0);
+        const bool run=(src.name&&std::strcmp(src.name,"CharacterArmature|Run")==0);
         if(!idle&&!walk&&!run)continue;
         AnimationClip clip;clip.name=src.name?src.name:"";clip.duration=0.f;
         for(cgltf_size ci=0;ci<src.channels_count;ci++){
