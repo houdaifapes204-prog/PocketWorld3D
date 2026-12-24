@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <algorithm>
+#include <cstddef>
 #include "world_assets.hpp"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "PocketWorld", __VA_ARGS__)
@@ -40,11 +41,14 @@ struct Chunk {
 };
 std::vector<Chunk> chunks;
 ModelAsset worldModels[M_COUNT];
+pw::CharacterAsset playerCharacter;
+GLuint boneBuffer=0;
 AAssetManager* assetManager=nullptr;
 GLuint program=0,playerBuffer=0,groundTexture=0;
 GLsizei playerCount=0;
 GLint mvpLoc=-1,modelLoc=-1,lightLoc=-1,eyeLoc=-1;
-GLint useTextureLoc=-1,waterLoc=-1,timeLoc=-1,albedoLoc=-1;
+GLint useTextureLoc=-1,waterLoc=-1,timeLoc=-1,albedoLoc=-1,skinnedLoc=-1;
+float characterTime=0.f;
 int viewW=1,viewH=1;
 float playerX=0.f,playerZ=0.f,yaw=0.f,cameraPitch=.30f;
 float velocityX=0.f,velocityZ=0.f,jumpY=0.f,jumpVelocity=0.f,animationTime=0.f;
@@ -124,11 +128,20 @@ bool makeProgram(){
     layout(location=1) in vec3 aNormal;
     layout(location=2) in vec3 aColor;
     layout(location=3) in vec2 aUV;
-    uniform mat4 uMVP;uniform mat4 uModel;uniform vec3 uEye;
+    layout(location=4) in uvec4 aJoints;
+    layout(location=5) in vec4 aWeights;
+    layout(std140) uniform SkinPalette { mat4 uBones[64]; };
+    uniform mat4 uMVP;uniform mat4 uModel;uniform vec3 uEye;uniform int uSkinned;
     out vec3 vColor;out vec3 vNormal;out float vDistance;out vec2 vUV;
     void main(){
-      vec4 world=uModel*vec4(aPos,1.0);gl_Position=uMVP*vec4(aPos,1.0);
-      vColor=aColor;vNormal=mat3(uModel)*aNormal;vDistance=distance(world.xyz,uEye);vUV=aUV;
+      mat4 skin=mat4(1.0);
+      if(uSkinned==1){
+        skin=uBones[aJoints.x]*aWeights.x+uBones[aJoints.y]*aWeights.y+
+             uBones[aJoints.z]*aWeights.z+uBones[aJoints.w]*aWeights.w;
+      }
+      vec4 local=skin*vec4(aPos,1.0);
+      vec4 world=uModel*local;gl_Position=uMVP*local;
+      vColor=aColor;vNormal=mat3(uModel*skin)*aNormal;vDistance=distance(world.xyz,uEye);vUV=aUV;
     })";
     const char*fs=R"(#version 300 es
     precision mediump float;
@@ -161,6 +174,9 @@ bool makeProgram(){
     mvpLoc=glGetUniformLocation(program,"uMVP");modelLoc=glGetUniformLocation(program,"uModel");
     lightLoc=glGetUniformLocation(program,"uLightDir");eyeLoc=glGetUniformLocation(program,"uEye");
     useTextureLoc=glGetUniformLocation(program,"uUseTexture");waterLoc=glGetUniformLocation(program,"uWater");
+    skinnedLoc=glGetUniformLocation(program,"uSkinned");
+    const GLuint skinBlock=glGetUniformBlockIndex(program,"SkinPalette");
+    if(skinBlock!=GL_INVALID_INDEX)glUniformBlockBinding(program,skinBlock,0);
     timeLoc=glGetUniformLocation(program,"uTime");albedoLoc=glGetUniformLocation(program,"uAlbedo");
     glUseProgram(program);glUniform1i(albedoLoc,0);
     return true;
@@ -398,7 +414,7 @@ void simulate(float dt){
         jumpY+=jumpVelocity*dt;jumpVelocity-=13.5f*dt;
         if(jumpY<=0.f){jumpY=0.f;jumpVelocity=0.f;}
     }
-    animationTime+=dt*(2.f+speed*2.2f);worldTime+=dt;
+    animationTime+=dt*(2.f+speed*2.2f);characterTime+=dt*(speed>2.f?1.2f:(speed>.12f?1.f:.5f));worldTime+=dt;
 }
 }
 
@@ -410,8 +426,16 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeInit
     assetManager=AAssetManager_fromJava(env,javaAssets);
     const char*version=(const char*)glGetString(GL_VERSION);LOGI("OpenGL device: %s",version?version:"unknown");
     if(!makeProgram()){LOGE("Could not initialize GLES renderer");return;}
+    for(auto&model:worldModels)pw::releaseModel(model);
+    pw::releaseCharacter(playerCharacter);
     loadWorldModels();
-    buildFallbackPlayer();
+    const bool characterLoaded=pw::loadCharacter(assetManager,"models/player_casual_male.glb",playerCharacter);
+    if(!characterLoaded)buildFallbackPlayer();
+    if(boneBuffer)glDeleteBuffers(1,&boneBuffer);
+    glGenBuffers(1,&boneBuffer);
+    glBindBuffer(GL_UNIFORM_BUFFER,boneBuffer);
+    glBufferData(GL_UNIFORM_BUFFER,sizeof(float)*64*16,nullptr,GL_DYNAMIC_DRAW);
+    glBindBufferBase(GL_UNIFORM_BUFFER,0,boneBuffer);
     makeGroundTexture();
     glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);glDisable(GL_CULL_FACE);
     glClearColor(.49f,.67f,.76f,1.f);
@@ -446,7 +470,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRend
     perspective(proj,.94f,(float)viewW/(float)viewH,.1f,160.f);multiply(vp,proj,view);
     glUseProgram(program);
     glUniform3f(lightLoc,-.38f,-.82f,-.31f);glUniform3f(eyeLoc,ex,ey,ez);
-    glUniform1f(timeLoc,worldTime);glUniform1i(waterLoc,0);
+    glUniform1f(timeLoc,worldTime);glUniform1i(waterLoc,0);glUniform1i(skinnedLoc,0);
 
     const float identity[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
     glUniformMatrix4fv(modelLoc,1,GL_FALSE,identity);glUniformMatrix4fv(mvpLoc,1,GL_FALSE,vp);
@@ -454,18 +478,47 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRend
     for(const auto&c:chunks){bindMesh(c.ground);glDrawArrays(GL_TRIANGLES,0,c.groundCount);}
 
     // Animated stream surface, drawn after the terrain and before props.
-    glUniform1i(useTextureLoc,0);glUniform1i(waterLoc,1);
+    glUniform1i(useTextureLoc,0);glUniform1i(waterLoc,1);glUniform1i(skinnedLoc,0);
     glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
     for(const auto&c:chunks){bindMesh(c.water);glDrawArrays(GL_TRIANGLES,0,c.waterCount);}
-    glDisable(GL_BLEND);glUniform1i(waterLoc,0);
+    glDisable(GL_BLEND);glUniform1i(waterLoc,0);glUniform1i(skinnedLoc,0);
 
     for(const auto&c:chunks)for(const auto&p:c.props)drawAsset(p,vp,ex,ey,ez);
 
-    float playerModel[16],playerMvp[16];
-    makeModelMatrix(playerModel,playerX,ground+jumpY+bob,playerZ,yaw+PI,1.f);
-    multiply(playerMvp,vp,playerModel);
-    glUniformMatrix4fv(mvpLoc,1,GL_FALSE,playerMvp);glUniformMatrix4fv(modelLoc,1,GL_FALSE,playerModel);
-    glUniform1i(useTextureLoc,0);
-    if(playerBuffer){bindMesh(playerBuffer);glDrawArrays(GL_TRIANGLES,0,playerCount);}
-    glDisableVertexAttribArray(0);glDisableVertexAttribArray(1);glDisableVertexAttribArray(2);glDisableVertexAttribArray(3);
+    float actorModel[16];
+    makeModelMatrix(actorModel,playerX,ground+jumpY+bob,playerZ,yaw+PI,1.f);
+    const float playerSpeed=std::sqrt(velocityX*velocityX+velocityZ*velocityZ);
+    int locomotion=playerCharacter.idleClip;
+    if(playerSpeed>2.0f&&playerCharacter.runClip>=0)locomotion=playerCharacter.runClip;
+    else if(playerSpeed>.12f&&playerCharacter.walkClip>=0)locomotion=playerCharacter.walkClip;
+    if(playerCharacter.loaded){
+        pw::updateCharacter(playerCharacter,locomotion,characterTime);
+        float palette[64*16];
+        for(const auto&part:playerCharacter.parts){
+            if(part.nodeIndex<0||part.nodeIndex>=(int)playerCharacter.nodes.size())continue;
+            float partModel[16],partMvp[16];
+            multiply(partModel,actorModel,playerCharacter.nodes[(size_t)part.nodeIndex].world);
+            multiply(partMvp,vp,partModel);
+            glUniformMatrix4fv(mvpLoc,1,GL_FALSE,partMvp);glUniformMatrix4fv(modelLoc,1,GL_FALSE,partModel);
+            const bool hasSkin=part.skinIndex>=0&&part.skinIndex<(int)playerCharacter.skins.size();
+            glUniform1i(skinnedLoc,hasSkin?1:0);
+            if(hasSkin&&boneBuffer){
+                pw::getCharacterSkinPalette(playerCharacter,part.skinIndex,part.nodeIndex,palette);
+                glBindBuffer(GL_UNIFORM_BUFFER,boneBuffer);
+                glBufferSubData(GL_UNIFORM_BUFFER,0,sizeof(palette),palette);
+                glBindBufferBase(GL_UNIFORM_BUFFER,0,boneBuffer);
+            }
+            glUniform1i(useTextureLoc,part.texture?1:0);
+            if(part.texture){glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,part.texture);}
+            bindMesh(part.buffer);glDrawArrays(GL_TRIANGLES,0,part.count);
+        }
+    }else if(playerBuffer){
+        float playerMvp[16];multiply(playerMvp,vp,actorModel);
+        glUniformMatrix4fv(mvpLoc,1,GL_FALSE,playerMvp);glUniformMatrix4fv(modelLoc,1,GL_FALSE,actorModel);
+        glUniform1i(skinnedLoc,0);glUniform1i(useTextureLoc,0);
+        bindMesh(playerBuffer);glDrawArrays(GL_TRIANGLES,0,playerCount);
+    }
+    glUniform1i(skinnedLoc,0);
+    glDisableVertexAttribArray(0);glDisableVertexAttribArray(1);glDisableVertexAttribArray(2);
+    glDisableVertexAttribArray(3);glDisableVertexAttribArray(4);glDisableVertexAttribArray(5);
 }
