@@ -13,10 +13,11 @@ namespace {
 struct V { float x,y,z,nx,ny,nz,r,g,b; };
 struct Chunk { int x,z; GLuint ground=0, forest=0; GLsizei groundCount=0, forestCount=0; };
 std::vector<Chunk> chunks;
-GLuint program=0;
-GLint mvpLoc=-1, lightLoc=-1, eyeLoc=-1;
+GLuint program=0, playerBuffer=0;
+GLsizei playerCount=0;
+GLint mvpLoc=-1, modelLoc=-1, lightLoc=-1, eyeLoc=-1;
 int viewW=1, viewH=1;
-float playerX=0.f, playerZ=0.f, yaw=0.f;
+float playerX=0.f, playerZ=0.f, yaw=0.f, cameraPitch=.30f;
 constexpr float PI=3.1415926535f, CHUNK_SIZE=32.f;
 
 float terrainHeight(float x,float z) {
@@ -52,6 +53,33 @@ bool blockedByTree(float x,float z) {
     return false;
 }
 void tri(std::vector<V>&o,const V&a,const V&b,const V&c){o.push_back(a);o.push_back(b);o.push_back(c);}
+void upload(const std::vector<V>&data,GLuint&buffer,GLsizei&count);
+void addOctahedron(std::vector<V>& out,float cx,float cy,float cz,float rx,float ry,float rz,float cr,float cg,float cb){
+    V p[6]={{cx+rx,cy,cz,1,0,0,cr,cg,cb},{cx-rx,cy,cz,-1,0,0,cr,cg,cb},{cx,cy+ry,cz,0,1,0,cr,cg,cb},{cx,cy-ry,cz,0,-1,0,cr,cg,cb},{cx,cy,cz+rz,0,0,1,cr,cg,cb},{cx,cy,cz-rz,0,0,-1,cr,cg,cb}};
+    const int faces[8][3]={{0,2,4},{4,2,1},{1,2,5},{5,2,0},{4,3,0},{1,3,4},{5,3,1},{0,3,5}};
+    for(const auto& face:faces){
+        V a=p[face[0]],b=p[face[1]],c=p[face[2]];
+        float ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z,vx=c.x-a.x,vy=c.y-a.y,vz=c.z-a.z;
+        float nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+        float len=std::sqrt(nx*nx+ny*ny+nz*nz);if(len<.0001f)len=1.f;
+        a.nx=b.nx=c.nx=nx/len;a.ny=b.ny=c.ny=ny/len;a.nz=b.nz=c.nz=nz/len;
+        tri(out,a,b,c);
+    }
+}
+void buildPlayer(){
+    std::vector<V> mesh;
+    addOctahedron(mesh,0,.92f,0,.34f,.47f,.23f,.17f,.25f,.29f);
+    addOctahedron(mesh,0,1.55f,0,.22f,.25f,.21f,.70f,.49f,.34f);
+    addOctahedron(mesh,0,1.10f,-.22f,.24f,.27f,.055f,.12f,.18f,.20f);
+    addOctahedron(mesh,-.22f,.96f,0,.12f,.39f,.13f,.12f,.16f,.22f);
+    addOctahedron(mesh,.22f,.96f,0,.12f,.39f,.13f,.12f,.16f,.22f);
+    addOctahedron(mesh,-.14f,.34f,0,.13f,.34f,.14f,.16f,.18f,.20f);
+    addOctahedron(mesh,.14f,.34f,0,.13f,.34f,.14f,.16f,.18f,.20f);
+    addOctahedron(mesh,-.14f,.08f,-.04f,.16f,.10f,.25f,.08f,.09f,.10f);
+    addOctahedron(mesh,.14f,.08f,-.04f,.16f,.10f,.25f,.08f,.09f,.10f);
+    upload(mesh,playerBuffer,playerCount);
+}
+
 V point(float x,float y,float z,float r,float g,float b) {
     float nx,ny,nz;normalAt(x,z,nx,ny,nz);return{x,y,z,nx,ny,nz,r,g,b};
 }
@@ -82,8 +110,8 @@ GLuint compileShader(GLenum type,const char*src){
 bool makeProgram(){
     const char*vs=R"(#version 300 es
     precision highp float; layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal; layout(location=2) in vec3 aColor;
-    uniform mat4 uMVP; uniform vec3 uEye; out vec3 vColor; out vec3 vNormal; out float vDistance;
-    void main(){gl_Position=uMVP*vec4(aPos,1.0);vColor=aColor;vNormal=aNormal;vDistance=distance(aPos,uEye);})";
+    uniform mat4 uMVP; uniform mat4 uModel; uniform vec3 uEye; out vec3 vColor; out vec3 vNormal; out float vDistance;
+    void main(){vec4 world=uModel*vec4(aPos,1.0);gl_Position=uMVP*vec4(aPos,1.0);vColor=aColor;vNormal=mat3(uModel)*aNormal;vDistance=distance(world.xyz,uEye);})";
     const char*fs=R"(#version 300 es
     precision mediump float; in vec3 vColor;in vec3 vNormal;in float vDistance;uniform vec3 uLightDir;out vec4 fragColor;
     void main(){float d=max(dot(normalize(vNormal),normalize(-uLightDir)),0.0);vec3 c=vColor*(.48+.62*d);
@@ -91,7 +119,7 @@ bool makeProgram(){
     GLuint v=compileShader(GL_VERTEX_SHADER,vs),f=compileShader(GL_FRAGMENT_SHADER,fs);if(!v||!f)return false;
     program=glCreateProgram();glAttachShader(program,v);glAttachShader(program,f);glLinkProgram(program);glDeleteShader(v);glDeleteShader(f);
     GLint ok=0;glGetProgramiv(program,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(program,sizeof(log),nullptr,log);LOGE("Program link: %s",log);return false;}
-    mvpLoc=glGetUniformLocation(program,"uMVP");lightLoc=glGetUniformLocation(program,"uLightDir");eyeLoc=glGetUniformLocation(program,"uEye");return true;
+    mvpLoc=glGetUniformLocation(program,"uMVP");modelLoc=glGetUniformLocation(program,"uModel");lightLoc=glGetUniformLocation(program,"uLightDir");eyeLoc=glGetUniformLocation(program,"uEye");return true;
 }
 void upload(const std::vector<V>&data,GLuint&buffer,GLsizei&count){
     count=(GLsizei)data.size();glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);glBufferData(GL_ARRAY_BUFFER,data.size()*sizeof(V),data.data(),GL_STATIC_DRAW);
@@ -184,6 +212,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeInit
     if(program)glDeleteProgram(program);program=0;
     const char*version=(const char*)glGetString(GL_VERSION);LOGI("OpenGL device: %s",version?version:"unknown");
     if(!makeProgram()){LOGE("Could not initialize GLES renderer");return;}
+    if(playerBuffer)glDeleteBuffers(1,&playerBuffer);playerBuffer=0;buildPlayer();
     glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);glDisable(GL_CULL_FACE);glClearColor(.48f,.67f,.77f,1.f);
     ensureChunks();
 }
@@ -192,20 +221,28 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeResi
 }
 extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeTouch(JNIEnv*,jclass,jfloat dx,jfloat dy,jint action){
     if(action==1){
-        yaw-=dx*4.6f;
-        const float step=std::clamp(-dy*48.f,-2.5f,2.5f);
-        const float nextX=std::clamp(playerX+std::sin(yaw)*step,-100000.f,100000.f);
-        const float nextZ=std::clamp(playerZ-std::cos(yaw)*step,-100000.f,100000.f);
-        // Simple trunk collision keeps the player from walking straight through trees.
+        const float forward=std::clamp(-dy*52.f,-2.2f,2.2f);
+        const float strafe=std::clamp(dx*38.f,-1.8f,1.8f);
+        const float nextX=std::clamp(playerX+std::sin(yaw)*forward+std::cos(yaw)*strafe,-100000.f,100000.f);
+        const float nextZ=std::clamp(playerZ-std::cos(yaw)*forward+std::sin(yaw)*strafe,-100000.f,100000.f);
         if(!blockedByTree(nextX,nextZ)){playerX=nextX;playerZ=nextZ;}
+    }else if(action==2){
+        yaw-=dx*5.2f;cameraPitch=std::clamp(cameraPitch-dy*2.2f,-.05f,.78f);
     }
 }
 extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRender(JNIEnv*,jclass,jfloat){
     if(!program)return;ensureChunks();glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-    float ground=terrainHeight(playerX,playerZ),ex=playerX-std::sin(yaw)*8.2f,ey=ground+4.3f,ez=playerZ+std::cos(yaw)*8.2f;
+    float ground=terrainHeight(playerX,playerZ),distance=8.2f;
+    float ex=playerX-std::sin(yaw)*distance,ey=ground+2.0f+cameraPitch*5.0f,ez=playerZ+std::cos(yaw)*distance;
     float view[16],proj[16],mvp[16];lookAt(view,ex,ey,ez,playerX,ground+1.15f,playerZ);
     perspective(proj,.94f,(float)viewW/(float)viewH,.1f,150.f);multiply(mvp,proj,view);
-    glUseProgram(program);glUniformMatrix4fv(mvpLoc,1,GL_FALSE,mvp);glUniform3f(lightLoc,-.38f,-.82f,-.31f);glUniform3f(eyeLoc,ex,ey,ez);
+    glUseProgram(program);glUniformMatrix4fv(mvpLoc,1,GL_FALSE,mvp);
+    const float identity[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};glUniformMatrix4fv(modelLoc,1,GL_FALSE,identity);
+    glUniform3f(lightLoc,-.38f,-.82f,-.31f);glUniform3f(eyeLoc,ex,ey,ez);
     for(const auto&c:chunks){bindMesh(c.ground);glDrawArrays(GL_TRIANGLES,0,c.groundCount);bindMesh(c.forest);glDrawArrays(GL_TRIANGLES,0,c.forestCount);}
+    float model[16]={std::cos(yaw),0,-std::sin(yaw),0,0,1,0,0,std::sin(yaw),0,std::cos(yaw),0,playerX,ground,playerZ,1};
+    float viewMvp[16],playerMvp[16];multiply(viewMvp,proj,view);multiply(playerMvp,viewMvp,model);
+    glUniformMatrix4fv(mvpLoc,1,GL_FALSE,playerMvp);glUniformMatrix4fv(modelLoc,1,GL_FALSE,model);
+    bindMesh(playerBuffer);glDrawArrays(GL_TRIANGLES,0,playerCount);
     glDisableVertexAttribArray(0);glDisableVertexAttribArray(1);glDisableVertexAttribArray(2);
 }
