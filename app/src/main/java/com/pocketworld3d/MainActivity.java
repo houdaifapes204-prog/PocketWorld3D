@@ -59,7 +59,7 @@ public final class MainActivity extends Activity {
         root.addView(hint, hintBox);
         setContentView(root);
 
-        root.setOnTouchListener((v, event) -> {
+        world.setOnTouchListener((v, event) -> {
             float x = event.getX() / Math.max(1f, v.getWidth());
             float y = event.getY() / Math.max(1f, v.getHeight());
             if (event.getAction() == MotionEvent.ACTION_DOWN) {
