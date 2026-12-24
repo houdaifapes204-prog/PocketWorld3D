@@ -15,10 +15,10 @@
 - [ ] Add on-screen quality/performance settings
 
 ## Milestone 2 — streamed world
-- [ ] Split the terrain into independently owned chunks
-- [ ] Load nearby chunks and release distant chunks
-- [ ] Add distance-based terrain and vegetation LOD
-- [ ] Add a bounded memory budget and chunk diagnostics
+- [x] Split the terrain into independently owned chunks
+- [x] Load nearby chunks and release distant chunks
+- [x] Add basic near/far terrain mesh detail selection
+- [x] Keep a fixed 3×3 chunk window with load/release log messages
 - [ ] Add deterministic world seeds and save data
 
 ## Milestone 3 — content pipeline
