@@ -188,9 +188,8 @@ void makeGroundTexture(){
         const float n=std::sin(x*.31f)*std::cos(y*.27f)+std::sin((x+y)*.17f)*.55f;
         const int grit=(int)((hash2(x,y)&31u))-15;
         const int i=(y*size+x)*3;
-        pixels[i]=(uint8_t)std::clamp(86+(int)(n*7.f)+grit,0,255);
-        pixels[i+1]=(uint8_t)std::clamp(116+(int)(n*10.f)+grit,0,255);
-        pixels[i+2]=(uint8_t)std::clamp(69+(int)(n*5.f)+grit/2,0,255);
+        const uint8_t grain=(uint8_t)std::clamp(205+(int)(n*6.f)+grit,150,255);
+        pixels[i]=grain;pixels[i+1]=grain;pixels[i+2]=grain;
     }
     glGenTextures(1,&groundTexture);glBindTexture(GL_TEXTURE_2D,groundTexture);
     glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,size,size,0,GL_RGB,GL_UNSIGNED_BYTE,pixels.data());
@@ -214,7 +213,7 @@ bool blockedByWorld(float x,float z){
     for(int gz0=cz-1;gz0<=cz+1;gz0++)for(int gx0=cx-1;gx0<=cx+1;gx0++){
         for(int gz=0;gz<4;gz++)for(int gx=0;gx<4;gx++){
             const int wx=gx0*4+gx,wz=gz0*4+gz;const uint32_t h=hash2(wx,wz);
-            if(h%100<28)continue;
+            if(h%100<46)continue;
             const float tx=gx0*CHUNK_SIZE+4.f+gx*7.7f+((h&255)/255.f-.5f)*2.2f;
             const float tz=gz0*CHUNK_SIZE+4.f+gz*7.7f+(((h>>8)&255)/255.f-.5f)*2.2f;
             if(std::fabs(tx-std::sin(tz*.035f)*3.f)<3.3f)continue;
@@ -297,7 +296,7 @@ void buildChunk(Chunk&c,int detail){
         if(std::fabs(x-riverCenter(z))>5.f)
             addProp(c,M_BUSH,x,z,(h%628)/100.f,.58f,.06f,.58f);
     }
-    for(int k=0;k<3;k++){
+    for(int k=0;k<1;k++){
         const uint32_t h=hash2(c.x*19+k*5,c.z*31+k*3);
         const float x=x0+2.f+((h&65535)/65535.f)*28.f;
         const float z=z0+2.f+(((h>>8)&65535)/65535.f)*28.f;
@@ -350,6 +349,8 @@ void bindMesh(GLuint b){
     glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,sizeof(V),(void*)(3*sizeof(float)));
     glEnableVertexAttribArray(2);glVertexAttribPointer(2,3,GL_FLOAT,GL_FALSE,sizeof(V),(void*)(6*sizeof(float)));
     glEnableVertexAttribArray(3);glVertexAttribPointer(3,2,GL_FLOAT,GL_FALSE,sizeof(V),(void*)(9*sizeof(float)));
+    glEnableVertexAttribArray(4);glVertexAttribIPointer(4,4,GL_UNSIGNED_SHORT,sizeof(V),(void*)offsetof(V,joints));
+    glEnableVertexAttribArray(5);glVertexAttribPointer(5,4,GL_FLOAT,GL_FALSE,sizeof(V),(void*)offsetof(V,weights));
 }
 void multiply(float*out,const float*a,const float*b){
     for(int c=0;c<4;c++)for(int r=0;r<4;r++)
