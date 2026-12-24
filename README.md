@@ -6,7 +6,7 @@ A mobile-first native 3D world prototype for Android. Built in C++ with OpenGL E
 - Native Android app with an OpenGL ES 3 renderer.
 - Deterministic procedural terrain and generated forest chunks.
 - Procedural low-poly explorer character rendered as a separate mesh.
-- Third-person follow camera with split touch zones: left side moves/strafe, right side looks around.
+- Third-person follow camera with simultaneous multi-touch: one finger can move/strafe on the left while another controls camera yaw/pitch on the right.
 - Basic tree-trunk collision.
 - Directional lighting, distance fog, and a compact render path.
 - A bounded 3 x 3 chunk window; one missing chunk is generated per frame and distant chunks are released.
