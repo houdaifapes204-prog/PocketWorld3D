@@ -1,24 +1,27 @@
 # PocketWorld3D
 
-A mobile-first native 3D world prototype for Android. Built in C++ with OpenGL ES 3.0 and a small Java host Activity; no Unity or heavyweight game engine.
+A mobile-first native 3D world prototype for Android. Built in C++ with OpenGL ES 3.0, Android AssetManager and a small Java host Activity; no Unity or heavyweight game engine.
 
-## First milestone
-- Native Android app with an OpenGL ES 3 renderer.
-- Deterministic procedural terrain and generated forest chunks.
-- Procedural low-poly explorer character rendered as a separate mesh.
-- Third-person follow camera with simultaneous multi-touch: one finger can move/strafe on the left while another controls camera yaw/pitch on the right.
-- Basic tree-trunk collision.
-- Directional lighting, distance fog, and a compact render path.
-- A bounded 3 x 3 chunk window; one missing chunk is generated per frame and distant chunks are released.
-- GitHub Actions workflow intended to build a debug APK.
+## Current world
+- Streamed 3 x 3 chunks with terrain, a carved river, animated water surface and a small starter village.
+- Imported CC0 GLB environment models: three tree types, rocks, bushes, grass, reeds, farmhouse, barn, wooden bridge, waterfall and pond.
+- Embedded base-colour textures and vertex colours are loaded from GLB assets. Terrain also uses a small generated tiling texture.
+- Distance culling and reduced prop density keep the scene bounded for mobile hardware.
+
+## Player and controls
+- Textured rigged male character loaded from a compact GLB.
+- GPU skinning with a 64-matrix uniform-buffer palette; the runtime selects only Idle, Walk and Run locomotion clips.
+- Third-person follow camera and simultaneous multi-touch: left drag moves/strafe, right drag looks around.
+- Movement inertia, ground friction, slower movement in the river, swept tree/prop collision, and a jump button.
 
 ## Performance direction
-The renderer currently uses generated placeholder geometry. Next milestones: replace the placeholder explorer and vegetation with licensed glTF/GLB assets, add animation, distance-based LOD, richer collision, and profiling. OpenGL ES capability is checked at runtime; applications must query the actual device GL version rather than assume ES 3.x support ([Android NDK stable APIs](https://developer.android.com/ndk/guides/stable_apis)).
+The code keeps a bounded 3 x 3 chunk window, builds at most one missing chunk per frame, and releases distant terrain buffers. Repeated assets are still separate draw calls; instancing, richer LOD, shadows and full physically based lighting remain future work.
 
 ## Build
-Open in Android Studio. Install Android SDK 35, NDK 27.2.12479018, and CMake 3.22.1. Build the `app` configuration.
+Open in Android Studio. Install Android SDK 35, NDK 27.2.12479018, and CMake 3.22.1. GitHub Actions is configured to build a debug APK on pushes.
 
-GitHub Actions builds a debug APK on pushes; download it from the workflow run's Artifacts section.
+## Status and limitations
+This is a playable-rendering prototype, not a finished realistic open-world game. The imported environment is stylized low-poly art rather than photorealistic scenery. The player has skeletal locomotion, but this is not a complete animation/state system. There is no full physics engine, NPC system, save system, dynamic weather or production-quality shadow pipeline. Android compilation and performance on the Condor NOVA 60i still need confirmed testing; no FPS, memory or thermal guarantees are claimed.
 
-## Status
-This is an early playable-rendering foundation, not a finished open-world game. Visual quality, memory use, and frame rate still require testing on the target phone before any guarantees.
+## Asset licences
+See `app/src/main/assets/models/ASSET_CREDITS.txt` and the accompanying license files for model sources and licence terms.
