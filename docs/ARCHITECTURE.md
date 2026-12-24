@@ -14,7 +14,7 @@
 - Only one missing chunk is generated/uploaded per rendered frame.
 - Chunks outside the active window release their terrain and water GPU buffers.
 - Tree positions are deterministic; imported models are shared globally and placed as per-chunk prop records.
-- A river channel is carved into the terrain and receives an animated water ribbon. A starter village contains a farmhouse, barn, bridge and waterfall; a separate pond prop is streamed nearby.
+- A river channel is carved into the terrain and receives an animated water ribbon. A starter village contains a farmhouse, barn, cabin, general store, farm windmill, farm gate, wooden bridge, stone arch bridge, waterfall and a separate pond prop are streamed in the starter area.
 
 ## Imported environment assets
 The CC0 model pack supplies pine and broadleaf trees, rocks, bushes, grass, reeds, a farmhouse, barn, bridge, waterfall and pond. GLB materials load their base-colour texture where embedded; vertex colours and material base-colour factors are also retained. A small generated tiling texture is used for terrain.
