@@ -132,7 +132,7 @@ public final class MainActivity extends Activity {
             nativeInit(MainActivity.this.getAssets());
             previousFrame = System.nanoTime();
         }
-        @Override public void onSurfaceChanged(javax.microedition.khronos.opengles.GL10 gl, javax.microedition.khronos.egl.EGLConfig config, int width, int height) {
+        @Override public void onSurfaceChanged(javax.microedition.khronos.opengles.GL10 gl, int width, int height) {
             nativeResize(width, height);
         }
         @Override public void onDrawFrame(javax.microedition.khronos.opengles.GL10 gl) {
