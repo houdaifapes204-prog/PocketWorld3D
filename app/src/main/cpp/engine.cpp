@@ -411,7 +411,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeInit
     const char*version=(const char*)glGetString(GL_VERSION);LOGI("OpenGL device: %s",version?version:"unknown");
     if(!makeProgram()){LOGE("Could not initialize GLES renderer");return;}
     loadWorldModels();
-    if(!worldModels[0].loaded)buildFallbackPlayer();
+    buildFallbackPlayer();
     makeGroundTexture();
     glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);glDisable(GL_CULL_FACE);
     glClearColor(.49f,.67f,.76f,1.f);
@@ -464,7 +464,6 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRend
     float playerModel[16],playerMvp[16];
     makeModelMatrix(playerModel,playerX,ground+jumpY+bob,playerZ,yaw+PI,1.f);
     multiply(playerMvp,vp,playerModel);
-    if(worldModels[M_HOUSE].loaded && false){} // keeps the shared asset path explicit for the renderer
     glUniformMatrix4fv(mvpLoc,1,GL_FALSE,playerMvp);glUniformMatrix4fv(modelLoc,1,GL_FALSE,playerModel);
     glUniform1i(useTextureLoc,0);
     if(playerBuffer){bindMesh(playerBuffer);glDrawArrays(GL_TRIANGLES,0,playerCount);}
