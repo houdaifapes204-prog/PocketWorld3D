@@ -18,7 +18,7 @@
 - The player is a separate static low-poly explorer mesh transformed into world space each frame.
 - Simultaneous touch pointers are tracked independently by pointer ID: left-side drag moves/strafe, right-side drag controls camera yaw and pitch.
 - The camera follows the player over the procedural terrain.
-- Lightweight trunk collision prevents walking directly through generated trees.
+- Lightweight swept trunk collision checks movement in short increments, preventing fast touch drags from skipping through generated trees.
 - This remains an early controller; movement acceleration, slope handling, and richer collision shapes are future work.
 
 ## Rendering
