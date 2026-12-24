@@ -1,40 +1,48 @@
 # Architecture notes
 
 ## Runtime layers
-- **Android host:** Java Activity and GLSurfaceView own app lifecycle and the GL thread.
-- **Native core:** C++ owns player position, camera state, procedural generation, collision checks, and rendering.
-- **Graphics:** OpenGL ES 3.0 shaders and static vertex buffers; no runtime dependency on a third-party engine.
+- **Android host:** Java Activity and GLSurfaceView own lifecycle, multi-touch and jump input.
+- **Native core:** C++ owns player physics state, camera, chunk generation, collision and rendering.
+- **Asset loader:** Android AssetManager reads GLB files; cgltf parses glTF 2.0; stb_image decodes embedded PNG/JPEG base-colour images.
+- **Graphics:** OpenGL ES 3.0 shaders, static vertex buffers and a dynamic uniform buffer for the character skeleton.
 - **Build:** Gradle + Android NDK + CMake.
 
 ## World representation
 - The world is divided into 32 x 32 world-unit chunks.
 - A 3 x 3 neighborhood is the active window around the player.
 - The center chunk uses a denser terrain grid; surrounding chunks use a lower grid density.
-- Only one missing chunk is generated/uploaded per rendered frame to spread startup and travel costs.
-- Chunks outside the active window have their GPU buffers released.
-- Terrain and tree placement are deterministic, so revisiting a location recreates the same layout.
+- Only one missing chunk is generated/uploaded per rendered frame.
+- Chunks outside the active window release their terrain and water GPU buffers.
+- Tree positions are deterministic; imported models are shared globally and placed as per-chunk prop records.
+- A river channel is carved into the terrain and receives an animated water ribbon. A starter village contains a farmhouse, barn, bridge and waterfall; a separate pond prop is streamed nearby.
 
-## Player and camera
-- The player is a separate static low-poly explorer mesh transformed into world space each frame.
-- Simultaneous touch pointers are tracked independently by pointer ID: left-side drag moves/strafe, right-side drag controls camera yaw and pitch.
+## Imported environment assets
+The CC0 model pack supplies pine and broadleaf trees, rocks, bushes, grass, reeds, a farmhouse, barn, bridge, waterfall and pond. GLB materials load their base-colour texture where embedded; vertex colours and material base-colour factors are also retained. A small generated tiling texture is used for terrain.
+
+## Player, animation and camera
+- The character is a textured rigged GLB with four skinned mesh sections and a 62-joint skeleton.
+- The loader retains base node transforms, skin inverse-bind matrices and selected movement animation tracks.
+- GPU skinning uses a 64-matrix uniform-buffer palette. Runtime locomotion chooses Idle, Walk or Run based on horizontal speed.
+- Left and right touch pointers are tracked independently: left-side drag moves/strafe, right-side drag controls camera yaw and pitch.
 - The camera follows the player over the procedural terrain.
-- Lightweight swept trunk collision checks movement in short increments, preventing fast touch drags from skipping through generated trees.
-- This remains an early controller; movement acceleration, slope handling, and richer collision shapes are future work.
 
-## Rendering
-The renderer uses a compact interleaved vertex format (position, normal, RGB), a single shader program, and static mesh buffers. Directional lighting and distance fog provide basic depth cues. Tree and terrain geometry are procedural placeholders until the glTF/GLB asset pipeline is added.
+## Lightweight physics
+- Horizontal acceleration/inertia and exponential friction; movement is slowed in the river.
+- Jump velocity is integrated with gravity.
+- Movement collision is swept in short increments to reduce tunneling through tree trunks and imported rocks/buildings.
+- Ground height follows the procedural terrain.
+- This is a compact custom controller, not a full rigid-body physics engine; no dynamic object simulation or buoyancy is implemented.
 
-## Performance principles
-1. Keep per-frame CPU/GPU work bounded; current chunk creation is limited to one new chunk per frame.
-2. Keep active world data bounded and release distant GPU buffers.
-3. Add distance-based LOD and frustum culling before increasing world density.
-4. Instance repeated meshes and use texture atlases once imported assets are available.
-5. Check GLES version and texture-compression extensions at runtime.
-6. Profile memory, frame time, and thermal behavior on the target device before increasing scene complexity.
+## Rendering and performance
+- One compact GLES3 shader handles vertex colour, base-colour texture sampling, directional diffuse lighting, fog and animated water.
+- Active world data is bounded to 3 x 3 chunks; one missing chunk is generated per frame.
+- Imported props are distance-culled and density is deliberately reduced for low-memory mobile devices.
+- Repeated prop models currently use separate draw calls. Hardware instancing, stronger LOD, frustum culling, texture compression and shadow maps remain planned.
+- Measure frame time, memory and thermal behavior on the target device before increasing density.
 
 ## Known limitations
-- The explorer is a procedural placeholder, not a final realistic character asset.
-- No imported high-quality environment assets yet.
-- No skeletal animation, physics engine, save system, or NPCs.
-- Tree collision is a simple circular trunk test, not full physics.
-- Device compatibility and performance are not yet verified on the Condor NOVA 60i.
+- Environment art is stylized low-poly, not photorealistic.
+- The current player model has Idle/Walk/Run clips only in the runtime; no NPCs or advanced character state machine.
+- Water is an animated visual surface with simple movement drag, not a full fluid simulation.
+- No full physics engine, save system, dynamic weather or production-quality lighting/shadows.
+- Android/NDK compilation and behavior on the Condor NOVA 60i must still be verified.
