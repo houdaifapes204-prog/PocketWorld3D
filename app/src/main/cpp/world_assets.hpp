@@ -69,5 +69,6 @@ bool loadModel(AAssetManager* manager,const char* path,ModelAsset& out);
 void releaseModel(ModelAsset& model);
 bool loadCharacter(AAssetManager* manager,const char* path,CharacterAsset& out);
 void updateCharacter(CharacterAsset& character,int clipIndex,float timeSeconds);
+void getCharacterSkinPalette(const CharacterAsset& character,int skinIndex,int meshNodeIndex,float out64x16[64*16]);
 void releaseCharacter(CharacterAsset& character);
 }
