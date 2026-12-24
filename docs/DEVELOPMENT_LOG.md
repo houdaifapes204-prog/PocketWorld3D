@@ -24,6 +24,11 @@
 - Added GPU skinning with a 64-matrix uniform buffer and per-mesh skin palettes.
 - The runtime intentionally selects only neutral locomotion clips.
 
+## 2026-12-25 — Village expansion
+- Added CC0 country cabin, general store, windmill, farm gate and stone arch bridge GLB assets.
+- Expanded the starter area with additional farm and village structures; added simple collision radii to solid buildings and props.
+- Completed the model-path table for the expanded asset set.
+
 ## Verification
 - GitHub Actions Android build was triggered after the renderer and asset-loader changes. The latest status must be checked before claiming a successful build.
 - No target-phone FPS, memory or thermal measurements are available yet.
