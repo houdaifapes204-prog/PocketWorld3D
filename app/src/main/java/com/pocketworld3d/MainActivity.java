@@ -84,7 +84,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() { super.onResume(); if (world != null) world.onResume(); }
     @Override protected void onPause() { if (world != null) world.onPause(); super.onPause(); }
 
-    private static final class WorldView extends GLSurfaceView implements GLSurfaceView.Renderer {
+    private final class WorldView extends GLSurfaceView implements GLSurfaceView.Renderer {
         private long previousFrame;
         WorldView() {
             super(MainActivity.this);
