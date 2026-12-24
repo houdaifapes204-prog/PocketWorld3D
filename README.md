@@ -4,7 +4,7 @@ A mobile-first native 3D world prototype for Android. Built in C++ with OpenGL E
 
 ## Current world
 - Streamed 3 x 3 chunks with terrain, a carved river, animated water surface and a small starter village.
-- Imported CC0 GLB environment models: three tree types, rocks, bushes, grass, reeds, farmhouse, barn, wooden bridge, waterfall and pond.
+- Imported CC0 GLB environment models: three tree types, rocks, bushes, grass, reeds, farmhouse, barn, country cabin, general store, windmill, farm gate, wooden bridge, stone arch bridge, waterfall and pond.
 - Embedded base-colour textures and vertex colours are loaded from GLB assets. Terrain also uses a small generated tiling texture.
 - Distance culling and reduced prop density keep the scene bounded for mobile hardware.
 
