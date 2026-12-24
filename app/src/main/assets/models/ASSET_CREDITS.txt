@@ -1,9 +1,13 @@
 Nature & Countryside Low Poly 3D Models
 Author: Kayque Rotondo (kayquer)
 Source: https://github.com/kayquer/nature-countryside-low-poly-3d-models
-License: CC0 1.0 Universal (public domain). Imported models are optimized GLB files with embedded vertex colors/material textures.
+License: CC0 1.0 Universal (public domain). Imported GLB models contain optimized geometry and embedded vertex colours/material textures.
 
-Included models: pine_tree, pine_tree_tall, broadleaf_tree, rock, rock_large, bush_green, grass_tuft_green, reeds, small_farmhouse, barn, wooden_bridge, waterfall, pond_with_pier.
+Included environment models: pine_tree, pine_tree_tall, broadleaf_tree, rock, rock_large, bush_green, grass_tuft_green, reeds, small_farmhouse, barn, wooden_bridge, waterfall, pond_with_pier.
+
+Player model: Casual_Male.glb from Quaternius, Ultimate Modular Men (February 2022).
+Source mirror: https://poly.pizza/m/kZ3DmIoGip
+License: CC0 1.0 Universal. See LICENSE-Quaternius-CC0.txt. Runtime uses only Idle, Walk and Run locomotion clips.
 
 cgltf v1.15: https://github.com/jkuhlmann/cgltf — MIT license (see LICENSE-cgltf-MIT).
 stb_image v2.34: https://github.com/nothings/stb — public domain / MIT dual license; see header notice.
