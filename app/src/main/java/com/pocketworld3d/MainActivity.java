@@ -14,6 +14,7 @@ public final class MainActivity extends Activity {
     private WorldView world;
     private float lastX, lastY;
     private boolean dragging;
+    private int touchMode = 1;
 
     static {
         System.loadLibrary("pocketworld");
@@ -50,7 +51,7 @@ public final class MainActivity extends Activity {
         root.addView(title, label);
 
         TextView hint = new TextView(this);
-        hint.setText("اسحب الشاشة للنظر والتحرك");
+        hint.setText("اليسار: حركة اللاعب     |     اليمين: تحريك الكاميرا");
         hint.setTextColor(0xFFE8F0E9);
         hint.setTextSize(12);
         hint.setShadowLayer(5f, 0f, 2f, Color.BLACK);
@@ -64,11 +65,12 @@ public final class MainActivity extends Activity {
             float y = event.getY() / Math.max(1f, v.getHeight());
             if (event.getAction() == MotionEvent.ACTION_DOWN) {
                 lastX = x; lastY = y; dragging = true;
+                touchMode = event.getX() < v.getWidth() * 0.48f ? 1 : 2;
                 nativeTouch(0f, 0f, 0);
                 return true;
             }
             if (event.getAction() == MotionEvent.ACTION_MOVE && dragging) {
-                nativeTouch(x - lastX, y - lastY, 1);
+                nativeTouch(x - lastX, y - lastY, touchMode);
                 lastX = x; lastY = y;
                 return true;
             }
