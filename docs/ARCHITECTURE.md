@@ -15,7 +15,8 @@
 - Terrain and tree placement are deterministic, so revisiting a location recreates the same layout.
 
 ## Player and camera
-- Touch dragging currently combines forward/back movement and camera yaw.
+- The player is a separate static low-poly explorer mesh transformed into world space each frame.
+- Left-side touch drag moves forward/back and strafes; right-side drag controls camera yaw and pitch.
 - The camera follows the player over the procedural terrain.
 - Lightweight trunk collision prevents walking directly through generated trees.
 - This is an early controller; dedicated movement/look zones, slopes, and richer collision shapes remain future work.
@@ -32,7 +33,8 @@ The renderer uses a compact interleaved vertex format (position, normal, RGB), a
 6. Profile memory, frame time, and thermal behavior on the target device before increasing scene complexity.
 
 ## Known limitations
-- No imported high-quality character or environment assets yet.
+- The explorer is a procedural placeholder, not a final realistic character asset.
+- No imported high-quality environment assets yet.
 - No skeletal animation, physics engine, save system, or NPCs.
 - Tree collision is a simple circular trunk test, not full physics.
 - Device compatibility and performance are not yet verified on the Condor NOVA 60i.
