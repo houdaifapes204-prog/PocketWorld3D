@@ -398,6 +398,23 @@ void updateCharacter(CharacterAsset&character,int clipIndex,float timeSeconds){
     std::vector<uint8_t>done(character.nodes.size(),0);
     for(size_t i=0;i<character.nodes.size();i++)calculateWorld(character,(int)i,done);
 }
+void getCharacterSkinPalette(const CharacterAsset&character,int skinIndex,int meshNodeIndex,float out64x16[64*16]){
+    const float identity[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
+    for(int i=0;i<64;i++)std::copy(identity,identity+16,out64x16+i*16);
+    if(skinIndex<0||skinIndex>=(int)character.skins.size()||meshNodeIndex<0||meshNodeIndex>=(int)character.nodes.size())return;
+    const CharacterSkin&skin=character.skins[(size_t)skinIndex];
+    float inverseMesh[16];
+    if(!inverse4(character.nodes[(size_t)meshNodeIndex].world,inverseMesh))return;
+    const size_t count=std::min((size_t)64,skin.joints.size());
+    for(size_t i=0;i<count;i++){
+        const int jointIndex=skin.joints[i];
+        if(jointIndex<0||jointIndex>=(int)character.nodes.size())continue;
+        float jointBind[16],palette[16];
+        multiply4(jointBind,character.nodes[(size_t)jointIndex].world,skin.inverseBind.data()+i*16);
+        multiply4(palette,inverseMesh,jointBind);
+        std::copy(palette,palette+16,out64x16+i*16);
+    }
+}
 void releaseCharacter(CharacterAsset&character){
     for(auto&part:character.parts)if(part.buffer)glDeleteBuffers(1,&part.buffer);
     for(GLuint texture:character.textures)if(texture)glDeleteTextures(1,&texture);
