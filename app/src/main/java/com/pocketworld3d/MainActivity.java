@@ -1,6 +1,7 @@
 package com.pocketworld3d;
 
 import android.app.Activity;
+import android.content.res.AssetManager;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
 import android.view.MotionEvent;
@@ -21,7 +22,7 @@ public final class MainActivity extends Activity {
         System.loadLibrary("pocketworld");
     }
 
-    private static native void nativeInit();
+    private static native void nativeInit(AssetManager assets);
     private static native void nativeResize(int width, int height);
     private static native void nativeRender(float deltaSeconds);
     private static native void nativeTouch(float deltaX, float deltaY, int action);
@@ -59,6 +60,17 @@ public final class MainActivity extends Activity {
         FrameLayout.LayoutParams hintBox = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         hintBox.bottomMargin = 18;
         root.addView(hint, hintBox);
+
+        TextView jump = new TextView(this);
+        jump.setText("قفز");
+        jump.setTextColor(Color.WHITE);
+        jump.setTextSize(16);
+        jump.setGravity(Gravity.CENTER);
+        jump.setBackgroundColor(0x88405862);
+        FrameLayout.LayoutParams jumpBox = new FrameLayout.LayoutParams(112, 68, Gravity.BOTTOM | Gravity.END);
+        jumpBox.setMargins(0, 0, 24, 58);
+        root.addView(jump, jumpBox);
+        jump.setOnClickListener(view -> nativeTouch(0f, 0f, 3));
         setContentView(root);
 
         world.setOnTouchListener((v, event) -> {
@@ -117,7 +129,7 @@ public final class MainActivity extends Activity {
             setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
         }
         @Override public void onSurfaceCreated(javax.microedition.khronos.opengles.GL10 gl, javax.microedition.khronos.egl.EGLConfig config) {
-            nativeInit();
+            nativeInit(MainActivity.this.getAssets());
             previousFrame = System.nanoTime();
         }
         @Override public void onSurfaceChanged(javax.microedition.khronos.opengles.GL10 gl, javax.microedition.khronos.egl.EGLConfig config, int width, int height) {
