@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <algorithm>
 #include <cstddef>
+#include <utility>
 #include "world_assets.hpp"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "PocketWorld", __VA_ARGS__)
@@ -256,10 +257,10 @@ void buildChunk(Chunk&c,int detail){
         auto sample=[](float x,float z){
             const float h=terrainHeight(x,z),road=std::sin(z*.035f)*3.f,stream=riverCenter(z);
             float r,g,b;
-            if(std::fabs(x-road)<1.15f){r=.39f;g=.30f;b=.20f;}
-            else if(std::fabs(x-stream)<2.7f){r=.28f;g=.29f;b=.20f;}
-            else if(h>.48f){r=.25f;g=.32f;b=.20f;}
-            else{r=.18f;g=.36f;b=.19f;}
+            if(std::fabs(x-road)<1.15f){r=.57f;g=.43f;b=.29f;}
+            else if(std::fabs(x-stream)<2.7f){r=.42f;g=.48f;b=.34f;}
+            else if(h>.48f){r=.52f;g=.55f;b=.39f;}
+            else{r=.43f;g=.63f;b=.34f;}
             return point(x,h,z,r,g,b);
         };
         V a=sample(ax,az),b=sample(bx,az),d=sample(bx,bz),e=sample(ax,bz);
@@ -271,7 +272,7 @@ void buildChunk(Chunk&c,int detail){
     // Imported CC0 vegetation: varied trees, stones and ground cover.
     for(int gz=0;gz<4;gz++)for(int gx=0;gx<4;gx++){
         const int wx=c.x*4+gx,wz=c.z*4+gz;const uint32_t h=hash2(wx,wz);
-        if(h%100<28)continue;
+        if(h%100<46)continue;
         const float x=x0+4.f+gx*7.7f+((h&255)/255.f-.5f)*2.2f;
         const float z=z0+4.f+gz*7.7f+(((h>>8)&255)/255.f-.5f)*2.2f;
         if(std::fabs(x-std::sin(z*.035f)*3.f)<3.3f||std::fabs(x-riverCenter(z))<3.5f)continue;
