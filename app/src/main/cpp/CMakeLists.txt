@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(pocketworld LANGUAGES CXX)
+add_library(pocketworld SHARED engine.cpp)
+find_library(log-lib log)
+find_library(gles-lib GLESv3)
+target_link_libraries(pocketworld PRIVATE ${gles-lib} ${log-lib})
+target_compile_options(pocketworld PRIVATE -O2 -ffast-math -fno-exceptions -fno-rtti)
