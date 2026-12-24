@@ -1,72 +1,104 @@
 #include <jni.h>
 #include <GLES3/gl3.h>
 #include <android/log.h>
+#include <android/asset_manager_jni.h>
 #include <vector>
 #include <cmath>
 #include <cstdint>
 #include <algorithm>
+#include "world_assets.hpp"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "PocketWorld", __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "PocketWorld", __VA_ARGS__)
 
 namespace {
-struct V { float x,y,z,nx,ny,nz,r,g,b; };
-struct Chunk { int x,z; GLuint ground=0, forest=0; GLsizei groundCount=0, forestCount=0; };
-std::vector<Chunk> chunks;
-GLuint program=0, playerBuffer=0;
-GLsizei playerCount=0;
-GLint mvpLoc=-1, modelLoc=-1, lightLoc=-1, eyeLoc=-1;
-int viewW=1, viewH=1;
-float playerX=0.f, playerZ=0.f, yaw=0.f, cameraPitch=.30f;
-constexpr float PI=3.1415926535f, CHUNK_SIZE=32.f;
+using pw::V;
+using pw::ModelAsset;
+using pw::ModelPart;
 
-float terrainHeight(float x,float z) {
+enum ModelId {
+    M_PINE=0, M_PINE_TALL, M_BROADLEAF, M_ROCK, M_ROCK_LARGE,
+    M_BUSH, M_GRASS, M_REEDS, M_HOUSE, M_BARN, M_BRIDGE,
+    M_WATERFALL, M_POND, M_COUNT
+};
+const char* MODEL_PATHS[M_COUNT]={
+    "models/pine_tree.glb","models/pine_tree_tall.glb","models/broadleaf_tree.glb",
+    "models/rock.glb","models/rock_large.glb","models/bush_green.glb",
+    "models/grass_tuft_green.glb","models/reeds.glb","models/small_farmhouse.glb",
+    "models/barn.glb","models/wooden_bridge.glb","models/waterfall.glb",
+    "models/pond_with_pier.glb"
+};
+struct Prop {
+    int model=0;
+    float x=0.f,z=0.f,rotation=0.f,scale=1.f,yOffset=0.f,radius=0.f;
+};
+struct Chunk {
+    int x=0,z=0;
+    GLuint ground=0,water=0;
+    GLsizei groundCount=0,waterCount=0;
+    std::vector<Prop> props;
+};
+std::vector<Chunk> chunks;
+ModelAsset worldModels[M_COUNT];
+AAssetManager* assetManager=nullptr;
+GLuint program=0,playerBuffer=0,groundTexture=0;
+GLsizei playerCount=0;
+GLint mvpLoc=-1,modelLoc=-1,lightLoc=-1,eyeLoc=-1;
+GLint useTextureLoc=-1,waterLoc=-1,timeLoc=-1,albedoLoc=-1;
+int viewW=1,viewH=1;
+float playerX=0.f,playerZ=0.f,yaw=0.f,cameraPitch=.30f;
+float velocityX=0.f,velocityZ=0.f,jumpY=0.f,jumpVelocity=0.f,animationTime=0.f;
+float worldTime=0.f;
+constexpr float PI=3.1415926535f,CHUNK_SIZE=32.f;
+
+float riverCenter(float z){return std::sin(z*.035f)*3.f+12.f;}
+float baseTerrainHeight(float x,float z){
     return .65f*std::sin(x*.075f)*std::cos(z*.061f)
-         + .28f*std::sin((x+z)*.12f) + .12f*std::cos(z*.23f);
+         +.28f*std::sin((x+z)*.12f)+.12f*std::cos(z*.23f);
 }
-void normalAt(float x,float z,float &nx,float &ny,float &nz) {
+float terrainHeight(float x,float z){
+    const float distance=std::fabs(x-riverCenter(z));
+    const float bed=std::max(0.f,1.f-distance/2.25f);
+    return baseTerrainHeight(x,z)-.72f*bed;
+}
+float riverSurface(float x,float z){return baseTerrainHeight(x,z)-.12f;}
+void normalAt(float x,float z,float&nx,float&ny,float&nz){
     const float e=.12f;
-    float dx=(terrainHeight(x+e,z)-terrainHeight(x-e,z))/(2.f*e);
-    float dz=(terrainHeight(x,z+e)-terrainHeight(x,z-e))/(2.f*e);
-    nx=-dx; ny=1.f; nz=-dz;
-    float l=std::sqrt(nx*nx+ny*ny+nz*nz); nx/=l; ny/=l; nz/=l;
+    const float dx=(terrainHeight(x+e,z)-terrainHeight(x-e,z))/(2.f*e);
+    const float dz=(terrainHeight(x,z+e)-terrainHeight(x,z-e))/(2.f*e);
+    nx=-dx;ny=1.f;nz=-dz;
+    const float len=std::sqrt(nx*nx+ny*ny+nz*nz);nx/=len;ny/=len;nz/=len;
 }
-uint32_t hash2(int x,int z) {
+uint32_t hash2(int x,int z){
     uint32_t h=(uint32_t)x*374761393u+(uint32_t)z*668265263u;
-    h=(h^(h>>13))*1274126177u; return h^(h>>16);
-}
-bool blockedByTree(float x,float z) {
-    const int cx=(int)std::floor(x/CHUNK_SIZE);
-    const int cz=(int)std::floor(z/CHUNK_SIZE);
-    for(int cz0=cz-1;cz0<=cz+1;cz0++) for(int cx0=cx-1;cx0<=cx+1;cx0++) {
-        for(int gz=0;gz<4;gz++) for(int gx=0;gx<4;gx++) {
-            const int worldGX=cx0*4+gx, worldGZ=cz0*4+gz;
-            const uint32_t h=hash2(worldGX,worldGZ);
-            if(h%100<28) continue;
-            const float tx=cx0*CHUNK_SIZE+4.f+gx*7.7f+((h&255)/255.f-.5f)*2.2f;
-            const float tz=cz0*CHUNK_SIZE+4.f+gz*7.7f+(((h>>8)&255)/255.f-.5f)*2.2f;
-            if(std::fabs(tx-std::sin(tz*.035f)*3.f)<3.3f) continue;
-            const float dx=x-tx,dz=z-tz;
-            if(dx*dx+dz*dz<.55f*.55f) return true;
-        }
-    }
-    return false;
+    h=(h^(h>>13))*1274126177u;return h^(h>>16);
 }
 void tri(std::vector<V>&o,const V&a,const V&b,const V&c){o.push_back(a);o.push_back(b);o.push_back(c);}
-void upload(const std::vector<V>&data,GLuint&buffer,GLsizei&count);
-void addOctahedron(std::vector<V>& out,float cx,float cy,float cz,float rx,float ry,float rz,float cr,float cg,float cb){
-    V p[6]={{cx+rx,cy,cz,1,0,0,cr,cg,cb},{cx-rx,cy,cz,-1,0,0,cr,cg,cb},{cx,cy+ry,cz,0,1,0,cr,cg,cb},{cx,cy-ry,cz,0,-1,0,cr,cg,cb},{cx,cy,cz+rz,0,0,1,cr,cg,cb},{cx,cy,cz-rz,0,0,-1,cr,cg,cb}};
+void upload(const std::vector<V>&data,GLuint&buffer,GLsizei&count){
+    count=(GLsizei)data.size();
+    if(count<=0){buffer=0;return;}
+    glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);
+    glBufferData(GL_ARRAY_BUFFER,data.size()*sizeof(V),data.data(),GL_STATIC_DRAW);
+}
+V point(float x,float y,float z,float r,float g,float b){
+    float nx,ny,nz;normalAt(x,z,nx,ny,nz);
+    return{x,y,z,nx,ny,nz,r,g,b,x*.085f,z*.085f};
+}
+void addOctahedron(std::vector<V>&out,float cx,float cy,float cz,float rx,float ry,float rz,float cr,float cg,float cb){
+    V p[6]={{cx+rx,cy,cz,1,0,0,cr,cg,cb},{cx-rx,cy,cz,-1,0,0,cr,cg,cb},
+      {cx,cy+ry,cz,0,1,0,cr,cg,cb},{cx,cy-ry,cz,0,-1,0,cr,cg,cb},
+      {cx,cy,cz+rz,0,0,1,cr,cg,cb},{cx,cy,cz-rz,0,0,-1,cr,cg,cb}};
     const int faces[8][3]={{0,2,4},{4,2,1},{1,2,5},{5,2,0},{4,3,0},{1,3,4},{5,3,1},{0,3,5}};
-    for(const auto& face:faces){
+    for(const auto&face:faces){
         V a=p[face[0]],b=p[face[1]],c=p[face[2]];
-        float ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z,vx=c.x-a.x,vy=c.y-a.y,vz=c.z-a.z;
+        const float ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z,vx=c.x-a.x,vy=c.y-a.y,vz=c.z-a.z;
         float nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
-        float len=std::sqrt(nx*nx+ny*ny+nz*nz);if(len<.0001f)len=1.f;
+        const float len=std::max(.0001f,std::sqrt(nx*nx+ny*ny+nz*nz));
         a.nx=b.nx=c.nx=nx/len;a.ny=b.ny=c.ny=ny/len;a.nz=b.nz=c.nz=nz/len;
         tri(out,a,b,c);
     }
 }
-void buildPlayer(){
+void buildFallbackPlayer(){
     std::vector<V> mesh;
     addOctahedron(mesh,0,.92f,0,.34f,.47f,.23f,.17f,.25f,.29f);
     addOctahedron(mesh,0,1.55f,0,.22f,.25f,.21f,.70f,.49f,.34f);
@@ -79,141 +111,310 @@ void buildPlayer(){
     addOctahedron(mesh,.14f,.08f,-.04f,.16f,.10f,.25f,.08f,.09f,.10f);
     upload(mesh,playerBuffer,playerCount);
 }
-
-V point(float x,float y,float z,float r,float g,float b) {
-    float nx,ny,nz;normalAt(x,z,nx,ny,nz);return{x,y,z,nx,ny,nz,r,g,b};
-}
-void addTree(std::vector<V>&o,float x,float z,float scale) {
-    float base=terrainHeight(x,z); const int sides=7;
-    for(int i=0;i<sides;i++){
-        float a=2*PI*i/sides,b=2*PI*(i+1)/sides;
-        float x0=x+std::cos(a)*.12f*scale,z0=z+std::sin(a)*.12f*scale;
-        float x1=x+std::cos(b)*.12f*scale,z1=z+std::sin(b)*.12f*scale;
-        V p0=point(x0,base,z0,.25f,.15f,.085f),p1=point(x1,base,z1,.25f,.15f,.085f);
-        V q0=point(x0,base+1.55f*scale,z0,.34f,.21f,.12f),q1=point(x1,base+1.55f*scale,z1,.34f,.21f,.12f);
-        tri(o,p0,p1,q1);tri(o,p0,q1,q0);
-    }
-    for(int layer=0;layer<3;layer++){
-        float y=base+(1.0f+layer*.62f)*scale, radius=(.9f-layer*.18f)*scale;
-        for(int i=0;i<sides;i++){
-            float a=2*PI*i/sides,b=2*PI*(i+1)/sides;
-            V p0=point(x+std::cos(a)*radius,y,z+std::sin(a)*radius,.075f,.29f,.105f);
-            V p1=point(x+std::cos(b)*radius,y,z+std::sin(b)*radius,.075f,.29f,.105f);
-            V tip=point(x,y+1.65f*scale,z,.11f,.37f,.14f);tri(o,p0,p1,tip);
-        }
-    }
-}
 GLuint compileShader(GLenum type,const char*src){
-    GLuint s=glCreateShader(type);glShaderSource(s,1,&src,nullptr);glCompileShader(s);GLint ok=0;glGetShaderiv(s,GL_COMPILE_STATUS,&ok);
-    if(!ok){char log[1024];glGetShaderInfoLog(s,sizeof(log),nullptr,log);LOGE("Shader compile: %s",log);glDeleteShader(s);return 0;}return s;
+    GLuint s=glCreateShader(type);glShaderSource(s,1,&src,nullptr);glCompileShader(s);
+    GLint ok=0;glGetShaderiv(s,GL_COMPILE_STATUS,&ok);
+    if(!ok){char log[1024];glGetShaderInfoLog(s,sizeof(log),nullptr,log);LOGE("Shader compile: %s",log);glDeleteShader(s);return 0;}
+    return s;
 }
 bool makeProgram(){
     const char*vs=R"(#version 300 es
-    precision highp float; layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal; layout(location=2) in vec3 aColor;
-    uniform mat4 uMVP; uniform mat4 uModel; uniform vec3 uEye; out vec3 vColor; out vec3 vNormal; out float vDistance;
-    void main(){vec4 world=uModel*vec4(aPos,1.0);gl_Position=uMVP*vec4(aPos,1.0);vColor=aColor;vNormal=mat3(uModel)*aNormal;vDistance=distance(world.xyz,uEye);})";
+    precision highp float;
+    layout(location=0) in vec3 aPos;
+    layout(location=1) in vec3 aNormal;
+    layout(location=2) in vec3 aColor;
+    layout(location=3) in vec2 aUV;
+    uniform mat4 uMVP;uniform mat4 uModel;uniform vec3 uEye;
+    out vec3 vColor;out vec3 vNormal;out float vDistance;out vec2 vUV;
+    void main(){
+      vec4 world=uModel*vec4(aPos,1.0);gl_Position=uMVP*vec4(aPos,1.0);
+      vColor=aColor;vNormal=mat3(uModel)*aNormal;vDistance=distance(world.xyz,uEye);vUV=aUV;
+    })";
     const char*fs=R"(#version 300 es
-    precision mediump float; in vec3 vColor;in vec3 vNormal;in float vDistance;uniform vec3 uLightDir;out vec4 fragColor;
-    void main(){float d=max(dot(normalize(vNormal),normalize(-uLightDir)),0.0);vec3 c=vColor*(.48+.62*d);
-    float fog=clamp((vDistance-28.0)/92.0,0.0,.82);fragColor=vec4(mix(c,vec3(.48,.67,.77),fog),1.0);})";
-    GLuint v=compileShader(GL_VERTEX_SHADER,vs),f=compileShader(GL_FRAGMENT_SHADER,fs);if(!v||!f)return false;
-    program=glCreateProgram();glAttachShader(program,v);glAttachShader(program,f);glLinkProgram(program);glDeleteShader(v);glDeleteShader(f);
-    GLint ok=0;glGetProgramiv(program,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(program,sizeof(log),nullptr,log);LOGE("Program link: %s",log);return false;}
-    mvpLoc=glGetUniformLocation(program,"uMVP");modelLoc=glGetUniformLocation(program,"uModel");lightLoc=glGetUniformLocation(program,"uLightDir");eyeLoc=glGetUniformLocation(program,"uEye");return true;
+    precision mediump float;
+    in vec3 vColor;in vec3 vNormal;in float vDistance;in vec2 vUV;
+    uniform vec3 uLightDir;uniform sampler2D uAlbedo;
+    uniform int uUseTexture;uniform int uWater;uniform float uTime;
+    out vec4 fragColor;
+    void main(){
+      float diffuse=max(dot(normalize(vNormal),normalize(-uLightDir)),0.0);
+      vec3 base=vColor;
+      if(uUseTexture==1) base*=texture(uAlbedo,vUV).rgb;
+      if(uWater==1){
+        float wave=sin(vUV.x*18.0+uTime*1.35)+sin(vUV.y*14.0-uTime*1.05);
+        float sparkle=pow(max(0.0,sin(vUV.x*31.0+vUV.y*23.0+uTime*2.0)),12.0);
+        base=mix(vec3(0.025,0.17,0.24),vec3(0.09,0.40,0.48),0.48+0.13*wave);
+        base+=vec3(0.22,0.28,0.25)*sparkle;
+        diffuse=max(diffuse,0.55);
+      }
+      vec3 lit=base*(0.46+0.66*diffuse);
+      float fog=clamp((vDistance-35.0)/100.0,0.0,0.78);
+      vec3 sky=vec3(0.49,0.67,0.76);
+      fragColor=vec4(mix(lit,sky,fog),1.0);
+    })";
+    GLuint v=compileShader(GL_VERTEX_SHADER,vs),f=compileShader(GL_FRAGMENT_SHADER,fs);
+    if(!v||!f)return false;
+    program=glCreateProgram();glAttachShader(program,v);glAttachShader(program,f);glLinkProgram(program);
+    glDeleteShader(v);glDeleteShader(f);
+    GLint ok=0;glGetProgramiv(program,GL_LINK_STATUS,&ok);
+    if(!ok){char log[1024];glGetProgramInfoLog(program,sizeof(log),nullptr,log);LOGE("Program link: %s",log);return false;}
+    mvpLoc=glGetUniformLocation(program,"uMVP");modelLoc=glGetUniformLocation(program,"uModel");
+    lightLoc=glGetUniformLocation(program,"uLightDir");eyeLoc=glGetUniformLocation(program,"uEye");
+    useTextureLoc=glGetUniformLocation(program,"uUseTexture");waterLoc=glGetUniformLocation(program,"uWater");
+    timeLoc=glGetUniformLocation(program,"uTime");albedoLoc=glGetUniformLocation(program,"uAlbedo");
+    glUseProgram(program);glUniform1i(albedoLoc,0);
+    return true;
 }
-void upload(const std::vector<V>&data,GLuint&buffer,GLsizei&count){
-    count=(GLsizei)data.size();glGenBuffers(1,&buffer);glBindBuffer(GL_ARRAY_BUFFER,buffer);glBufferData(GL_ARRAY_BUFFER,data.size()*sizeof(V),data.data(),GL_STATIC_DRAW);
+void makeGroundTexture(){
+    constexpr int size=128;
+    std::vector<uint8_t> pixels(size*size*3);
+    for(int y=0;y<size;y++)for(int x=0;x<size;x++){
+        const float n=std::sin(x*.31f)*std::cos(y*.27f)+std::sin((x+y)*.17f)*.55f;
+        const int grit=(int)((hash2(x,y)&31u))-15;
+        const int i=(y*size+x)*3;
+        pixels[i]=(uint8_t)std::clamp(86+(int)(n*7.f)+grit,0,255);
+        pixels[i+1]=(uint8_t)std::clamp(116+(int)(n*10.f)+grit,0,255);
+        pixels[i+2]=(uint8_t)std::clamp(69+(int)(n*5.f)+grit/2,0,255);
+    }
+    glGenTextures(1,&groundTexture);glBindTexture(GL_TEXTURE_2D,groundTexture);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,size,size,0,GL_RGB,GL_UNSIGNED_BYTE,pixels.data());
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);
+}
+void loadWorldModels(){
+    for(int i=0;i<M_COUNT;i++){
+        pw::releaseModel(worldModels[i]);
+        if(!pw::loadModel(assetManager,MODEL_PATHS[i],worldModels[i]))
+            LOGE("Environment model unavailable: %s",MODEL_PATHS[i]);
+    }
+}
+bool inRiver(float x,float z){return std::fabs(x-riverCenter(z))<1.65f;}
+bool blockedByWorld(float x,float z){
+    const int cx=(int)std::floor(x/CHUNK_SIZE),cz=(int)std::floor(z/CHUNK_SIZE);
+    // Deterministic tree checks remain valid while a neighbouring chunk streams in.
+    for(int gz0=cz-1;gz0<=cz+1;gz0++)for(int gx0=cx-1;gx0<=cx+1;gx0++){
+        for(int gz=0;gz<4;gz++)for(int gx=0;gx<4;gx++){
+            const int wx=gx0*4+gx,wz=gz0*4+gz;const uint32_t h=hash2(wx,wz);
+            if(h%100<28)continue;
+            const float tx=gx0*CHUNK_SIZE+4.f+gx*7.7f+((h&255)/255.f-.5f)*2.2f;
+            const float tz=gz0*CHUNK_SIZE+4.f+gz*7.7f+(((h>>8)&255)/255.f-.5f)*2.2f;
+            if(std::fabs(tx-std::sin(tz*.035f)*3.f)<3.3f)continue;
+            if(std::fabs(tx-riverCenter(tz))<3.4f)continue;
+            const float dx=x-tx,dz=z-tz;
+            if(dx*dx+dz*dz<.68f*.68f)return true;
+        }
+    }
+    // Rocks and buildings use the same small circular collision response.
+    for(const auto&c:chunks)for(const auto&p:c.props){
+        if(p.radius<=0.f)continue;
+        const float dx=x-p.x,dz=z-p.z,r=p.radius+.42f;
+        if(dx*dx+dz*dz<r*r)return true;
+    }
+    return false;
+}
+void addProp(Chunk&c,int model,float x,float z,float rotation,float scale,float yOffset,float radius){
+    if(model>=0&&model<M_COUNT&&worldModels[model].loaded)
+        c.props.push_back({model,x,z,rotation,scale,yOffset,radius});
+}
+void buildWater(Chunk&c){
+    std::vector<V> water;water.reserve(32*6);
+    const float z0=c.z*CHUNK_SIZE;
+    for(int i=0;i<32;i++){
+        const float za=z0+i,zb=za+1.f;
+        const float xa=riverCenter(za),xb=riverCenter(zb);
+        V a{xa-1.9f,riverSurface(xa-1.9f,za),za,0,1,0,1,1,1,(za*.12f),0};
+        V b{xa+1.9f,riverSurface(xa+1.9f,za),za,0,1,0,1,1,1,(za*.12f),1};
+        V d{xb+1.9f,riverSurface(xb+1.9f,zb),zb,0,1,0,1,1,1,(zb*.12f),1};
+        V e{xb-1.9f,riverSurface(xb-1.9f,zb),zb,0,1,0,1,1,1,(zb*.12f),0};
+        tri(water,a,b,d);tri(water,a,d,e);
+    }
+    upload(water,c.water,c.waterCount);
 }
 void buildChunk(Chunk&c,int detail){
+    const float x0=c.x*CHUNK_SIZE,z0=c.z*CHUNK_SIZE,step=CHUNK_SIZE/detail;
     std::vector<V> ground;ground.reserve(detail*detail*6);
-    float x0=c.x*CHUNK_SIZE,z0=c.z*CHUNK_SIZE,step=CHUNK_SIZE/detail;
     for(int iz=0;iz<detail;iz++)for(int ix=0;ix<detail;ix++){
-        float ax=x0+ix*step,bx=ax+step,az=z0+iz*step,bz=az+step;
+        const float ax=x0+ix*step,bx=ax+step,az=z0+iz*step,bz=az+step;
         auto sample=[](float x,float z){
-            float h=terrainHeight(x,z),path=std::sin(z*.035f)*3.f;float r,g,b;
-            if(std::fabs(x-path)<1.15f){r=.43f;g=.34f;b=.23f;}
-            else if(h>.48f){r=.30f;g=.34f;b=.22f;}
-            else{r=.16f;g=.34f;b=.17f;}
+            const float h=terrainHeight(x,z),road=std::sin(z*.035f)*3.f,stream=riverCenter(z);
+            float r,g,b;
+            if(std::fabs(x-road)<1.15f){r=.39f;g=.30f;b=.20f;}
+            else if(std::fabs(x-stream)<2.7f){r=.28f;g=.29f;b=.20f;}
+            else if(h>.48f){r=.25f;g=.32f;b=.20f;}
+            else{r=.18f;g=.36f;b=.19f;}
             return point(x,h,z,r,g,b);
         };
         V a=sample(ax,az),b=sample(bx,az),d=sample(bx,bz),e=sample(ax,bz);
         tri(ground,a,e,b);tri(ground,b,e,d);
     }
     upload(ground,c.ground,c.groundCount);
-    std::vector<V> forest;
+    buildWater(c);
+
+    // Imported CC0 vegetation: varied trees, stones and ground cover.
     for(int gz=0;gz<4;gz++)for(int gx=0;gx<4;gx++){
-        int worldGX=c.x*4+gx,worldGZ=c.z*4+gz;uint32_t h=hash2(worldGX,worldGZ);
+        const int wx=c.x*4+gx,wz=c.z*4+gz;const uint32_t h=hash2(wx,wz);
         if(h%100<28)continue;
-        float x=x0+4.f+gx*7.7f+((h&255)/255.f-.5f)*2.2f;
-        float z=z0+4.f+gz*7.7f+(((h>>8)&255)/255.f-.5f)*2.2f;
-        if(std::fabs(x-std::sin(z*.035f)*3.f)<3.3f)continue;
-        float scale=.72f+((h>>16)&255)/255.f*.58f;addTree(forest,x,z,scale);
+        const float x=x0+4.f+gx*7.7f+((h&255)/255.f-.5f)*2.2f;
+        const float z=z0+4.f+gz*7.7f+(((h>>8)&255)/255.f-.5f)*2.2f;
+        if(std::fabs(x-std::sin(z*.035f)*3.f)<3.3f||std::fabs(x-riverCenter(z))<3.5f)continue;
+        const int tree=(h>>24)%3;
+        const float scale=.48f+((h>>16)&255)/255.f*.22f;
+        addProp(c,tree==0?M_PINE:(tree==1?M_PINE_TALL:M_BROADLEAF),x,z,
+                ((h&1023)/1023.f)*6.28f,scale,0.f,.68f*scale);
     }
-    upload(forest,c.forest,c.forestCount);
+    for(int k=0;k<4;k++){
+        const uint32_t h=hash2(c.x*31+k*7,c.z*29-k*11);
+        const float x=x0+5.f+((h&65535)/65535.f)*22.f;
+        const float z=z0+5.f+(((h>>8)&65535)/65535.f)*22.f;
+        if(std::fabs(x-riverCenter(z))<3.2f||std::fabs(x-std::sin(z*.035f)*3.f)<2.8f)continue;
+        const bool large=(h&1u)!=0;
+        addProp(c,large?M_ROCK_LARGE:M_ROCK,x,z,(h%628)/100.f,
+                large?.72f:.82f,0.f,large?1.05f:.62f);
+    }
+    for(int k=0;k<3;k++){
+        const uint32_t h=hash2(c.x*17+k*13,c.z*23+k*5);
+        const float x=x0+3.f+((h&65535)/65535.f)*25.f;
+        const float z=z0+3.f+(((h>>8)&65535)/65535.f)*25.f;
+        if(std::fabs(x-riverCenter(z))>5.f)
+            addProp(c,M_BUSH,x,z,(h%628)/100.f,.58f,0.f,.58f);
+    }
+    for(int k=0;k<3;k++){
+        const uint32_t h=hash2(c.x*19+k*5,c.z*31+k*3);
+        const float x=x0+2.f+((h&65535)/65535.f)*28.f;
+        const float z=z0+2.f+(((h>>8)&65535)/65535.f)*28.f;
+        if(std::fabs(x-riverCenter(z))>2.8f&&std::fabs(x-std::sin(z*.035f)*3.f)>2.3f)
+            addProp(c,M_GRASS,x,z,(h%628)/100.f,.48f,0.f,0.f);
+    }
+    for(int k=0;k<2;k++){
+        const float z=z0+8.f+k*15.f;
+        addProp(c,M_REEDS,riverCenter(z)+2.1f,z,.3f+k*.8f,.65f,0.f,0.f);
+    }
+
+    // A compact starter village and a crossing, streamed with its owning chunks.
+    if(c.x==0&&c.z==0){
+        addProp(c,M_HOUSE,23.f,17.f,.12f,.92f,0.f,2.8f);
+        addProp(c,M_BARN,23.f,27.f,PI*.5f,.78f,0.f,3.1f);
+        addProp(c,M_BRIDGE,riverCenter(11.f),11.f,PI*.5f,.27f,.42f,0.f);
+        addProp(c,M_WATERFALL,riverCenter(24.f),24.f,PI*.5f,.30f,0.f,1.6f);
+    }
+    if(c.x==-1&&c.z==0)
+        addProp(c,M_POND,-16.f,16.f,0.f,.42f,0.f,0.f);
+}
+void releaseChunk(Chunk&c){
+    if(c.ground)glDeleteBuffers(1,&c.ground);
+    if(c.water)glDeleteBuffers(1,&c.water);
+    c.ground=c.water=0;c.props.clear();
 }
 void ensureChunks(){
-    const int cx=(int)std::floor(playerX/CHUNK_SIZE);
-    const int cz=(int)std::floor(playerZ/CHUNK_SIZE);
-
-    // Release chunks outside the 3x3 active window before allocating replacements.
+    const int cx=(int)std::floor(playerX/CHUNK_SIZE),cz=(int)std::floor(playerZ/CHUNK_SIZE);
     for(size_t i=0;i<chunks.size();){
         if(std::abs(chunks[i].x-cx)>1||std::abs(chunks[i].z-cz)>1){
-            glDeleteBuffers(1,&chunks[i].ground);
-            glDeleteBuffers(1,&chunks[i].forest);
-            LOGI("Released world chunk %d,%d",chunks[i].x,chunks[i].z);
-            chunks.erase(chunks.begin()+i);
+            releaseChunk(chunks[i]);chunks.erase(chunks.begin()+i);
         }else ++i;
     }
-
-    // Build at most one missing chunk per frame. This avoids a large first-frame
-    // stall and spreads replacement work across frames while the player walks.
-    static const int offsets[9][2] = {
-        {0,0}, {0,-1}, {1,0}, {0,1}, {-1,0},
-        {1,-1}, {1,1}, {-1,1}, {-1,-1}
-    };
-    for(const auto &offset : offsets){
-        const int x=cx+offset[0], z=cz+offset[1];
-        bool found=false;
-        for(const auto &chunk : chunks){
-            if(chunk.x==x && chunk.z==z){found=true;break;}
-        }
+    static const int offsets[9][2]={{0,0},{0,-1},{1,0},{0,1},{-1,0},{1,-1},{1,1},{-1,1},{-1,-1}};
+    for(const auto&offset:offsets){
+        const int x=cx+offset[0],z=cz+offset[1];bool found=false;
+        for(const auto&chunk:chunks)if(chunk.x==x&&chunk.z==z){found=true;break;}
         if(!found){
-            Chunk chunk{};
-            chunk.x=x; chunk.z=z;
-            buildChunk(chunk,(offset[0]==0 && offset[1]==0)?24:14);
-            chunks.push_back(chunk);
-            LOGI("Loaded world chunk %d,%d (active=%d)",x,z,(int)chunks.size());
+            Chunk chunk{};chunk.x=x;chunk.z=z;
+            buildChunk(chunk,(offset[0]==0&&offset[1]==0)?24:14);
+            chunks.push_back(std::move(chunk));
+            LOGI("Loaded world chunk %d,%d active=%d",x,z,(int)chunks.size());
             break;
         }
     }
 }
 void bindMesh(GLuint b){
-    glBindBuffer(GL_ARRAY_BUFFER,b);glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(V),(void*)0);
+    glBindBuffer(GL_ARRAY_BUFFER,b);
+    glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(V),(void*)0);
     glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,sizeof(V),(void*)(3*sizeof(float)));
     glEnableVertexAttribArray(2);glVertexAttribPointer(2,3,GL_FLOAT,GL_FALSE,sizeof(V),(void*)(6*sizeof(float)));
+    glEnableVertexAttribArray(3);glVertexAttribPointer(3,2,GL_FLOAT,GL_FALSE,sizeof(V),(void*)(9*sizeof(float)));
 }
 void multiply(float*out,const float*a,const float*b){
-    for(int c=0;c<4;c++)for(int r=0;r<4;r++)out[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];
+    for(int c=0;c<4;c++)for(int r=0;r<4;r++)
+        out[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];
 }
 void perspective(float*m,float fovy,float aspect,float n,float f){
-    for(int i=0;i<16;i++)m[i]=0;float q=1.f/std::tan(fovy*.5f);m[0]=q/aspect;m[5]=q;m[10]=(f+n)/(n-f);m[11]=-1;m[14]=(2*f*n)/(n-f);
+    for(int i=0;i<16;i++)m[i]=0;const float q=1.f/std::tan(fovy*.5f);
+    m[0]=q/aspect;m[5]=q;m[10]=(f+n)/(n-f);m[11]=-1;m[14]=(2*f*n)/(n-f);
 }
 void lookAt(float*m,float ex,float ey,float ez,float cx,float cy,float cz){
     float fx=cx-ex,fy=cy-ey,fz=cz-ez,l=std::sqrt(fx*fx+fy*fy+fz*fz);fx/=l;fy/=l;fz/=l;
     float sx=-fz,sy=0,sz=fx;l=std::sqrt(sx*sx+sy*sy+sz*sz);sx/=l;sy/=l;sz/=l;
     float ux=sy*fz-sz*fy,uy=sz*fx-sx*fz,uz=sx*fy-sy*fx;
-    m[0]=sx;m[1]=ux;m[2]=-fx;m[3]=0;m[4]=sy;m[5]=uy;m[6]=-fy;m[7]=0;m[8]=sz;m[9]=uz;m[10]=-fz;m[11]=0;
+    m[0]=sx;m[1]=ux;m[2]=-fx;m[3]=0;m[4]=sy;m[5]=uy;m[6]=-fy;m[7]=0;
+    m[8]=sz;m[9]=uz;m[10]=-fz;m[11]=0;
     m[12]=-(sx*ex+sy*ey+sz*ez);m[13]=-(ux*ex+uy*ey+uz*ez);m[14]=fx*ex+fy*ey+fz*ez;m[15]=1;
+}
+void makeModelMatrix(float*m,float x,float y,float z,float rot,float scale){
+    const float c=std::cos(rot)*scale,s=std::sin(rot)*scale;
+    const float v[16]={c,0,-s,0,0,scale,0,0,s,0,c,0,x,y,z,1};
+    std::copy(v,v+16,m);
+}
+void drawAsset(const Prop&p,const float*vp,float eyeX,float eyeY,float eyeZ){
+    if(p.model<0||p.model>=M_COUNT)return;
+    const float dx=p.x-eyeX,dy=terrainHeight(p.x,p.z)-eyeY,dz=p.z-eyeZ;
+    if(dx*dx+dy*dy+dz*dz>78.f*78.f)return;
+    float model[16],mvp[16];
+    makeModelMatrix(model,p.x,terrainHeight(p.x,p.z)+p.yOffset,p.z,p.rotation,p.scale);
+    multiply(mvp,vp,model);
+    glUniformMatrix4fv(mvpLoc,1,GL_FALSE,mvp);glUniformMatrix4fv(modelLoc,1,GL_FALSE,model);
+    glUniform1i(waterLoc,0);
+    for(const auto&part:worldModels[p.model].parts){
+        glUniform1i(useTextureLoc,part.texture?1:0);
+        if(part.texture){glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,part.texture);}
+        bindMesh(part.buffer);glDrawArrays(GL_TRIANGLES,0,part.count);
+    }
+}
+void movePlayer(float dx,float dz){
+    const float distance=std::sqrt(dx*dx+dz*dz);
+    const int steps=std::max(1,(int)std::ceil(distance/.16f));
+    const float sx=dx/(float)steps,sz=dz/(float)steps;
+    for(int i=0;i<steps;i++){
+        const float nx=std::clamp(playerX+sx,-100000.f,100000.f);
+        const float nz=std::clamp(playerZ+sz,-100000.f,100000.f);
+        if(!blockedByWorld(nx,nz)){playerX=nx;playerZ=nz;}
+        else{
+            if(!blockedByWorld(nx,playerZ))playerX=nx;else velocityX=0.f;
+            if(!blockedByWorld(playerX,nz))playerZ=nz;else velocityZ=0.f;
+            break;
+        }
+    }
+}
+void simulate(float dt){
+    dt=std::clamp(dt,0.f,.05f);
+    const float waterDrag=inRiver(playerX,playerZ)?7.0f:4.0f;
+    movePlayer(velocityX*dt,velocityZ*dt);
+    const float friction=std::exp(-waterDrag*dt);
+    velocityX*=friction;velocityZ*=friction;
+    const float speed=std::sqrt(velocityX*velocityX+velocityZ*velocityZ);
+    if(speed<.035f){velocityX=velocityZ=0.f;}
+    if(jumpY>0.f||jumpVelocity>0.f){
+        jumpY+=jumpVelocity*dt;jumpVelocity-=13.5f*dt;
+        if(jumpY<=0.f){jumpY=0.f;jumpVelocity=0.f;}
+    }
+    animationTime+=dt*(2.f+speed*2.2f);worldTime+=dt;
 }
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeInit(JNIEnv*,jclass){
-    for(auto&c:chunks){glDeleteBuffers(1,&c.ground);glDeleteBuffers(1,&c.forest);}chunks.clear();
+extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeInit(JNIEnv*env,jclass,jobject javaAssets){
+    for(auto&c:chunks)releaseChunk(c);chunks.clear();
     if(program)glDeleteProgram(program);program=0;
+    if(playerBuffer)glDeleteBuffers(1,&playerBuffer);playerBuffer=0;
+    if(groundTexture)glDeleteTextures(1,&groundTexture);groundTexture=0;
+    assetManager=AAssetManager_fromJava(env,javaAssets);
     const char*version=(const char*)glGetString(GL_VERSION);LOGI("OpenGL device: %s",version?version:"unknown");
     if(!makeProgram()){LOGE("Could not initialize GLES renderer");return;}
-    if(playerBuffer)glDeleteBuffers(1,&playerBuffer);playerBuffer=0;buildPlayer();
-    glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);glDisable(GL_CULL_FACE);glClearColor(.48f,.67f,.77f,1.f);
+    loadWorldModels();
+    if(!worldModels[0].loaded)buildFallbackPlayer();
+    makeGroundTexture();
+    glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);glDisable(GL_CULL_FACE);
+    glClearColor(.49f,.67f,.76f,1.f);
     ensureChunks();
 }
 extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeResize(JNIEnv*,jclass,jint w,jint h){
@@ -223,36 +424,49 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeTouc
     if(action==1){
         const float forward=std::clamp(-dy*52.f,-2.2f,2.2f);
         const float strafe=std::clamp(dx*38.f,-1.8f,1.8f);
-        const float moveX=std::sin(yaw)*forward+std::cos(yaw)*strafe;
-        const float moveZ=-std::cos(yaw)*forward+std::sin(yaw)*strafe;
-        const float distance=std::sqrt(moveX*moveX+moveZ*moveZ);
-        const int steps=std::max(1,(int)std::ceil(distance/.18f));
-        const float stepX=moveX/(float)steps,stepZ=moveZ/(float)steps;
-        // Sweep the short movement path in small increments so a fast drag
-        // cannot skip through a thin tree-trunk collision radius.
-        for(int i=0;i<steps;i++){
-            const float nextX=std::clamp(playerX+stepX,-100000.f,100000.f);
-            const float nextZ=std::clamp(playerZ+stepZ,-100000.f,100000.f);
-            if(blockedByTree(nextX,nextZ))break;
-            playerX=nextX;playerZ=nextZ;
-        }
+        velocityX+= (std::sin(yaw)*forward+std::cos(yaw)*strafe)*.18f;
+        velocityZ+= (-std::cos(yaw)*forward+std::sin(yaw)*strafe)*.18f;
+        const float speed=std::sqrt(velocityX*velocityX+velocityZ*velocityZ);
+        if(speed>4.4f){velocityX*=4.4f/speed;velocityZ*=4.4f/speed;}
     }else if(action==2){
         yaw-=dx*5.2f;cameraPitch=std::clamp(cameraPitch-dy*2.2f,-.05f,.78f);
+    }else if(action==3&&jumpY<=0.f&&jumpVelocity<=0.f){
+        jumpVelocity=5.3f;
     }
 }
-extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRender(JNIEnv*,jclass,jfloat){
-    if(!program)return;ensureChunks();glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-    float ground=terrainHeight(playerX,playerZ),distance=8.2f;
-    float ex=playerX-std::sin(yaw)*distance,ey=ground+2.0f+cameraPitch*5.0f,ez=playerZ+std::cos(yaw)*distance;
-    float view[16],proj[16],mvp[16];lookAt(view,ex,ey,ez,playerX,ground+1.15f,playerZ);
-    perspective(proj,.94f,(float)viewW/(float)viewH,.1f,150.f);multiply(mvp,proj,view);
-    glUseProgram(program);glUniformMatrix4fv(mvpLoc,1,GL_FALSE,mvp);
-    const float identity[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};glUniformMatrix4fv(modelLoc,1,GL_FALSE,identity);
+extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRender(JNIEnv*,jclass,jfloat deltaSeconds){
+    if(!program)return;
+    simulate(deltaSeconds);ensureChunks();glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    const float ground=terrainHeight(playerX,playerZ);
+    const float bob=std::min(.045f,std::sqrt(velocityX*velocityX+velocityZ*velocityZ)*.012f)
+                   *std::fabs(std::sin(animationTime*5.f));
+    const float distance=8.2f;
+    const float ex=playerX-std::sin(yaw)*distance,ey=ground+2.0f+cameraPitch*5.0f,ez=playerZ+std::cos(yaw)*distance;
+    float view[16],proj[16],vp[16];lookAt(view,ex,ey,ez,playerX,ground+1.15f+jumpY,playerZ);
+    perspective(proj,.94f,(float)viewW/(float)viewH,.1f,160.f);multiply(vp,proj,view);
+    glUseProgram(program);
     glUniform3f(lightLoc,-.38f,-.82f,-.31f);glUniform3f(eyeLoc,ex,ey,ez);
-    for(const auto&c:chunks){bindMesh(c.ground);glDrawArrays(GL_TRIANGLES,0,c.groundCount);bindMesh(c.forest);glDrawArrays(GL_TRIANGLES,0,c.forestCount);}
-    float model[16]={std::cos(yaw),0,-std::sin(yaw),0,0,1,0,0,std::sin(yaw),0,std::cos(yaw),0,playerX,ground,playerZ,1};
-    float viewMvp[16],playerMvp[16];multiply(viewMvp,proj,view);multiply(playerMvp,viewMvp,model);
-    glUniformMatrix4fv(mvpLoc,1,GL_FALSE,playerMvp);glUniformMatrix4fv(modelLoc,1,GL_FALSE,model);
-    bindMesh(playerBuffer);glDrawArrays(GL_TRIANGLES,0,playerCount);
-    glDisableVertexAttribArray(0);glDisableVertexAttribArray(1);glDisableVertexAttribArray(2);
+    glUniform1f(timeLoc,worldTime);glUniform1i(waterLoc,0);
+
+    const float identity[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
+    glUniformMatrix4fv(modelLoc,1,GL_FALSE,identity);glUniformMatrix4fv(mvpLoc,1,GL_FALSE,vp);
+    glUniform1i(useTextureLoc,1);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,groundTexture);
+    for(const auto&c:chunks){bindMesh(c.ground);glDrawArrays(GL_TRIANGLES,0,c.groundCount);}
+
+    // Animated stream surface, drawn after the terrain and before props.
+    glUniform1i(useTextureLoc,0);glUniform1i(waterLoc,1);
+    glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    for(const auto&c:chunks){bindMesh(c.water);glDrawArrays(GL_TRIANGLES,0,c.waterCount);}
+    glDisable(GL_BLEND);glUniform1i(waterLoc,0);
+
+    for(const auto&c:chunks)for(const auto&p:c.props)drawAsset(p,vp,ex,ey,ez);
+
+    float playerModel[16],playerMvp[16];
+    makeModelMatrix(playerModel,playerX,ground+jumpY+bob,playerZ,yaw+PI,1.f);
+    multiply(playerMvp,vp,playerModel);
+    if(worldModels[M_HOUSE].loaded && false){} // keeps the shared asset path explicit for the renderer
+    glUniformMatrix4fv(mvpLoc,1,GL_FALSE,playerMvp);glUniformMatrix4fv(modelLoc,1,GL_FALSE,playerModel);
+    glUniform1i(useTextureLoc,0);
+    if(playerBuffer){bindMesh(playerBuffer);glDrawArrays(GL_TRIANGLES,0,playerCount);}
+    glDisableVertexAttribArray(0);glDisableVertexAttribArray(1);glDisableVertexAttribArray(2);glDisableVertexAttribArray(3);
 }
