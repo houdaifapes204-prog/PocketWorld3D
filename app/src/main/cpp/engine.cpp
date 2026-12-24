@@ -223,9 +223,19 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeTouc
     if(action==1){
         const float forward=std::clamp(-dy*52.f,-2.2f,2.2f);
         const float strafe=std::clamp(dx*38.f,-1.8f,1.8f);
-        const float nextX=std::clamp(playerX+std::sin(yaw)*forward+std::cos(yaw)*strafe,-100000.f,100000.f);
-        const float nextZ=std::clamp(playerZ-std::cos(yaw)*forward+std::sin(yaw)*strafe,-100000.f,100000.f);
-        if(!blockedByTree(nextX,nextZ)){playerX=nextX;playerZ=nextZ;}
+        const float moveX=std::sin(yaw)*forward+std::cos(yaw)*strafe;
+        const float moveZ=-std::cos(yaw)*forward+std::sin(yaw)*strafe;
+        const float distance=std::sqrt(moveX*moveX+moveZ*moveZ);
+        const int steps=std::max(1,(int)std::ceil(distance/.18f));
+        const float stepX=moveX/(float)steps,stepZ=moveZ/(float)steps;
+        // Sweep the short movement path in small increments so a fast drag
+        // cannot skip through a thin tree-trunk collision radius.
+        for(int i=0;i<steps;i++){
+            const float nextX=std::clamp(playerX+stepX,-100000.f,100000.f);
+            const float nextZ=std::clamp(playerZ+stepZ,-100000.f,100000.f);
+            if(blockedByTree(nextX,nextZ))break;
+            playerX=nextX;playerZ=nextZ;
+        }
     }else if(action==2){
         yaw-=dx*5.2f;cameraPitch=std::clamp(cameraPitch-dy*2.2f,-.05f,.78f);
     }
