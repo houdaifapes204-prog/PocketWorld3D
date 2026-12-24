@@ -21,7 +21,7 @@ using pw::ModelPart;
 enum ModelId {
     M_PINE=0, M_PINE_TALL, M_BROADLEAF, M_ROCK, M_ROCK_LARGE,
     M_BUSH, M_GRASS, M_REEDS, M_HOUSE, M_BARN, M_BRIDGE,
-    M_WATERFALL, M_POND, M_COUNT
+    M_WATERFALL, M_POND, M_CABIN, M_STORE, M_WINDMILL, M_FARM_GATE, M_STONE_BRIDGE, M_COUNT
 };
 const char* MODEL_PATHS[M_COUNT]={
     "models/pine_tree.glb","models/pine_tree_tall.glb","models/broadleaf_tree.glb",
@@ -313,11 +313,19 @@ void buildChunk(Chunk&c,int detail){
     if(c.x==0&&c.z==0){
         addProp(c,M_HOUSE,23.f,17.f,.12f,.92f,1.20f,2.8f);
         addProp(c,M_BARN,23.f,27.f,PI*.5f,.78f,1.02f,3.1f);
+        addProp(c,M_CABIN,23.f,3.5f,.18f,.82f,-.05f,2.7f);
+        addProp(c,M_FARM_GATE,18.f,9.f,PI*.5f,.62f,.19f,1.55f);
         addProp(c,M_BRIDGE,riverCenter(11.f),11.f,PI*.5f,.27f,1.48f,0.f);
         addProp(c,M_WATERFALL,riverCenter(24.f),24.f,PI*.5f,.30f,.16f,1.6f);
     }
-    if(c.x==-1&&c.z==0)
+    if(c.x==-1&&c.z==0){
         addProp(c,M_POND,-16.f,16.f,0.f,.42f,0.f,0.f);
+        addProp(c,M_STORE,-22.f,7.f,.18f,.78f,.16f,3.2f);
+    }
+    if(c.x==-1&&c.z==-1)
+        addProp(c,M_WINDMILL,-23.f,-19.f,.12f,.78f,.16f,1.7f);
+    if(c.x==0&&c.z==-1)
+        addProp(c,M_STONE_BRIDGE,riverCenter(-15.f),-15.f,0.f,.46f,.57f,0.f);
 }
 void releaseChunk(Chunk&c){
     if(c.ground)glDeleteBuffers(1,&c.ground);
