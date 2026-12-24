@@ -15,7 +15,6 @@
 - Added camera pitch control while preserving tree-trunk collision.
 - Updated the renderer to apply a model transform to the player mesh.
 
-
 ## 2026-12-25 — Player model and split controls (committed)
 - Added a separate procedural explorer mesh with jacket, head, backpack, arms, legs and boots; it is uploaded once to a static GPU buffer.
 - Added independent left-side movement/strafe and right-side camera yaw/pitch controls.
@@ -23,6 +22,12 @@
 - Updated the Android HUD instructions for the split touch zones.
 - Static source checks confirm the player mesh, model uniform, draw call and touch split are present.
 - GitHub Actions has not reported a run for the newest commits, so Android/NDK compilation and APK output remain unverified.
+
+## 2026-12-25 — True multi-touch input
+- Reworked Android touch handling to track each finger by pointer ID instead of relying on a single active pointer.
+- A left-side finger can now move/strafe while a second right-side finger adjusts camera yaw/pitch in the same gesture.
+- Updated architecture and README notes to reflect simultaneous touch support.
+- This change is source-committed; Android compilation and on-device behavior still need verification.
 
 ## Next
 1. Verify the corrected Android SDK workflow and reach Gradle/NDK compilation.
