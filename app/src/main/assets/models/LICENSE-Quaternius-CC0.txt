@@ -18,5 +18,6 @@ Quaternius introduced the Quaternius Asset License (QAL) v1.0 in August 2026.
 That license is not retroactive; this pack was obtained under the earlier CC0
 terms. See https://quaternius.com/license.html for the non-retroactivity note.
 
-This file is kept next to the asset for provenance. The asset is used as-is;
-no modifications were made to the GLB.
+This file is kept next to the asset for provenance. The mesh, skin weights,
+skeleton and textures are retained from the source model. The GLB animation
+list was trimmed to the neutral Idle, Walk and Run locomotion clips only.
