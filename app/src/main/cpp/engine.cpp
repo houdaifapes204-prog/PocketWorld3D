@@ -281,40 +281,40 @@ void buildChunk(Chunk&c,int detail){
         addProp(c,tree==0?M_PINE:(tree==1?M_PINE_TALL:M_BROADLEAF),x,z,
                 ((h&1023)/1023.f)*6.28f,scale,0.f,.68f*scale);
     }
-    for(int k=0;k<4;k++){
+    for(int k=0;k<2;k++){
         const uint32_t h=hash2(c.x*31+k*7,c.z*29-k*11);
         const float x=x0+5.f+((h&65535)/65535.f)*22.f;
         const float z=z0+5.f+(((h>>8)&65535)/65535.f)*22.f;
         if(std::fabs(x-riverCenter(z))<3.2f||std::fabs(x-std::sin(z*.035f)*3.f)<2.8f)continue;
         const bool large=(h&1u)!=0;
         addProp(c,large?M_ROCK_LARGE:M_ROCK,x,z,(h%628)/100.f,
-                large?.72f:.82f,0.f,large?1.05f:.62f);
+                large?.72f:.82f,large?.55f:.23f,large?1.05f:.62f);
     }
-    for(int k=0;k<3;k++){
+    for(int k=0;k<1;k++){
         const uint32_t h=hash2(c.x*17+k*13,c.z*23+k*5);
         const float x=x0+3.f+((h&65535)/65535.f)*25.f;
         const float z=z0+3.f+(((h>>8)&65535)/65535.f)*25.f;
         if(std::fabs(x-riverCenter(z))>5.f)
-            addProp(c,M_BUSH,x,z,(h%628)/100.f,.58f,0.f,.58f);
+            addProp(c,M_BUSH,x,z,(h%628)/100.f,.58f,.06f,.58f);
     }
     for(int k=0;k<3;k++){
         const uint32_t h=hash2(c.x*19+k*5,c.z*31+k*3);
         const float x=x0+2.f+((h&65535)/65535.f)*28.f;
         const float z=z0+2.f+(((h>>8)&65535)/65535.f)*28.f;
         if(std::fabs(x-riverCenter(z))>2.8f&&std::fabs(x-std::sin(z*.035f)*3.f)>2.3f)
-            addProp(c,M_GRASS,x,z,(h%628)/100.f,.48f,0.f,0.f);
+            addProp(c,M_GRASS,x,z,(h%628)/100.f,.48f,.10f,0.f);
     }
-    for(int k=0;k<2;k++){
-        const float z=z0+8.f+k*15.f;
+    for(int k=0;k<1;k++){
+        const float z=z0+15.f;
         addProp(c,M_REEDS,riverCenter(z)+2.1f,z,.3f+k*.8f,.65f,0.f,0.f);
     }
 
     // A compact starter village and a crossing, streamed with its owning chunks.
     if(c.x==0&&c.z==0){
-        addProp(c,M_HOUSE,23.f,17.f,.12f,.92f,0.f,2.8f);
-        addProp(c,M_BARN,23.f,27.f,PI*.5f,.78f,0.f,3.1f);
-        addProp(c,M_BRIDGE,riverCenter(11.f),11.f,PI*.5f,.27f,.42f,0.f);
-        addProp(c,M_WATERFALL,riverCenter(24.f),24.f,PI*.5f,.30f,0.f,1.6f);
+        addProp(c,M_HOUSE,23.f,17.f,.12f,.92f,1.20f,2.8f);
+        addProp(c,M_BARN,23.f,27.f,PI*.5f,.78f,1.02f,3.1f);
+        addProp(c,M_BRIDGE,riverCenter(11.f),11.f,PI*.5f,.27f,1.48f,0.f);
+        addProp(c,M_WATERFALL,riverCenter(24.f),24.f,PI*.5f,.30f,.16f,1.6f);
     }
     if(c.x==-1&&c.z==0)
         addProp(c,M_POND,-16.f,16.f,0.f,.42f,0.f,0.f);
@@ -375,7 +375,7 @@ void makeModelMatrix(float*m,float x,float y,float z,float rot,float scale){
 void drawAsset(const Prop&p,const float*vp,float eyeX,float eyeY,float eyeZ){
     if(p.model<0||p.model>=M_COUNT)return;
     const float dx=p.x-eyeX,dy=terrainHeight(p.x,p.z)-eyeY,dz=p.z-eyeZ;
-    if(dx*dx+dy*dy+dz*dz>78.f*78.f)return;
+    if(dx*dx+dy*dy+dz*dz>58.f*58.f)return;
     float model[16],mvp[16];
     makeModelMatrix(model,p.x,terrainHeight(p.x,p.z)+p.yOffset,p.z,p.rotation,p.scale);
     multiply(mvp,vp,model);
