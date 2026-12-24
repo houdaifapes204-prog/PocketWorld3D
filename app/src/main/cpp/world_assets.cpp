@@ -167,6 +167,7 @@ void releaseModel(ModelAsset& model) {
 }
 }
 
+namespace pw {
 namespace {
 void multiply4(float*out,const float*a,const float*b){
     for(int col=0;col<4;col++)for(int row=0;row<4;row++)
@@ -402,4 +403,6 @@ void releaseCharacter(CharacterAsset&character){
     for(GLuint texture:character.textures)if(texture)glDeleteTextures(1,&texture);
     character.parts.clear();character.nodes.clear();character.skins.clear();character.clips.clear();character.textures.clear();
     character.loaded=false;character.idleClip=character.walkClip=character.runClip=-1;
+}
+
 }
