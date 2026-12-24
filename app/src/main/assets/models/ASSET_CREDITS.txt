@@ -3,7 +3,7 @@ Author: Kayque Rotondo (kayquer)
 Source: https://github.com/kayquer/nature-countryside-low-poly-3d-models
 License: CC0 1.0 Universal (public domain). Imported GLB models contain optimized geometry and embedded vertex colours/material textures.
 
-Included environment models: pine_tree, pine_tree_tall, broadleaf_tree, rock, rock_large, bush_green, grass_tuft_green, reeds, small_farmhouse, barn, wooden_bridge, waterfall, pond_with_pier.
+Included environment models: pine_tree, pine_tree_tall, broadleaf_tree, rock, rock_large, bush_green, grass_tuft_green, reeds, small_farmhouse, barn, country_cabin, old_general_store, farm_windmill, farm_gate, wooden_bridge, stone_arch_bridge, waterfall, pond_with_pier.
 
 Player model: Casual_Male.glb from Quaternius, Ultimate Modular Men (February 2022).
 Source mirror: https://poly.pizza/m/kZ3DmIoGip
