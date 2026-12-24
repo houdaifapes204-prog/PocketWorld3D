@@ -1,42 +1,36 @@
 # Development log
 
-## 2026-12-25 — World streaming and movement pass
-- Confirmed the Android project structure and native C++ renderer in the repository.
-- Confirmed the existing 3 x 3 chunk window and distance-based release of chunks.
-- Changed chunk generation so at most one missing chunk is built/uploaded per rendered frame, reducing large single-frame allocation spikes.
-- Added lightweight deterministic collision against generated tree trunks.
-- Fixed the Android SDK workflow: removed the setup action path that attempted to install the retired `tools` package and switched to direct command-line SDK package installation.
-- The last recorded workflow run before the workflow correction failed during Android SDK setup; the Gradle/C++ build stage was never reached.
-- No successful APK artifact has been verified yet.
+## 2026-12-25 — World streaming and movement
+- Kept a bounded 3 x 3 chunk window and release of distant GPU terrain buffers.
+- Chunk creation is limited to one missing chunk per rendered frame.
+- Added deterministic collision tests for trees and streamed props.
+- Corrected the Android SDK workflow to install SDK packages directly instead of requesting the retired `tools` package.
 
-## 2026-12-25 — Explorer and touch controls
-- Added a separate low-poly explorer mesh (jacket, head, backpack, arms, legs and boots) uploaded once as a static GPU buffer.
-- Added independent left-side movement/strafe and right-side camera-look input zones.
-- Added camera pitch control while preserving tree-trunk collision.
-- Updated the renderer to apply a model transform to the player mesh.
+## 2026-12-25 — Touch controller
+- Added true multi-touch pointer tracking: the left finger can move/strafe while a second right-side finger controls camera yaw/pitch.
+- Added jump input, horizontal inertia, friction, river movement drag and swept collision checks.
+- Added a small movement bob and speed-based locomotion state selection.
 
-## 2026-12-25 — Player model and split controls (committed)
-- Added a separate procedural explorer mesh with jacket, head, backpack, arms, legs and boots; it is uploaded once to a static GPU buffer.
-- Added independent left-side movement/strafe and right-side camera yaw/pitch controls.
-- Updated the vertex shader and model transform path so the player is rendered in world space with lighting and distance fog.
-- Updated the Android HUD instructions for the split touch zones.
-- Static source checks confirm the player mesh, model uniform, draw call and touch split are present.
-- GitHub Actions has not reported a run for the newest commits, so Android/NDK compilation and APK output remain unverified.
+## 2026-12-25 — Imported environment
+- Added CC0 GLB assets for pine/broadleaf trees, rocks, bushes, grass, reeds, a farmhouse, barn, wooden bridge, waterfall and pond.
+- Added cgltf and stb_image to parse GLB and load embedded base-colour images through Android AssetManager.
+- Replaced the tree/prop placeholder geometry with imported meshes where the asset loads successfully.
+- Added a terrain river bed, animated water ribbon and starter village placement.
+- Reduced prop density and added distance culling for the low-end Android target.
 
-## 2026-12-25 — True multi-touch input
-- Reworked Android touch handling to track each finger by pointer ID instead of relying on a single active pointer.
-- A left-side finger can now move/strafe while a second right-side finger adjusts camera yaw/pitch in the same gesture.
-- Updated architecture and README notes to reflect simultaneous touch support.
-- This change is source-committed; Android compilation and on-device behavior still need verification.
+## 2026-12-25 — Rigged player
+- Added the CC0 Quaternius Casual Male GLB and its source license.
+- Implemented node hierarchy, inverse-bind matrices, selected Idle/Walk/Run tracks and quaternion interpolation.
+- Added GPU skinning with a 64-matrix uniform buffer and per-mesh skin palettes.
+- The runtime intentionally selects only neutral locomotion clips.
 
-## 2026-12-25 — Collision sweep
-- Changed player movement from a single destination check to short swept steps (up to 0.18 world units each).
-- This reduces collision tunneling when a quick finger drag moves the player across a tree trunk.
-- Source change committed; build and device behavior are still unverified.
+## Verification
+- GitHub Actions Android build was triggered after the renderer and asset-loader changes. The latest status must be checked before claiming a successful build.
+- No target-phone FPS, memory or thermal measurements are available yet.
+- The character and world source changes are committed; an APK is not yet declared ready.
 
 ## Next
-1. Verify the corrected Android SDK workflow and reach Gradle/NDK compilation.
-2. Replace procedural placeholder character and trees with optimized, properly licensed glTF/GLB assets.
-3. Add skeletal animation and a more complete collision controller.
-4. Add terrain LOD and visibility culling.
-5. Measure FPS, memory and thermal behavior on the target Android phone.
+1. Verify the Android/NDK build and resolve any compiler or shader errors.
+2. Check imported asset orientation/scale and character pose in a real rendering run.
+3. Profile draw calls, frame time and memory on the Condor NOVA 60i.
+4. Add instancing/LOD and improve terrain, water and lighting after profiling.
