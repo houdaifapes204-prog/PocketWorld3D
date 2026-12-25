@@ -37,6 +37,13 @@
 - Touch input is queued from the UI thread and applied on the render thread, so quality changes and world buffer rebuilds no longer call OpenGL from the Activity thread.
 - Added balanced/high world detail setting.
 
+## 2026-12-25 — Renderer recovery and opening-area enrichment
+- Added a minimal GLES 3 emergency shader path and a GLSL ES 1.00 compatibility shader path after the full and safe shaders fail, with explicit renderer-mode logging.
+- The emergency renderer still draws streamed terrain, imported textured GLB environment meshes, water and a clean fallback hero instead of stopping at the sky clear.
+- Kept the full skeletal renderer as the preferred path; the simplified hero is selected only when a non-skeletal compatibility renderer is required by the device driver.
+- Increased deterministic forest coverage slightly and added a scenic stream corridor with a waterfall, pond, cabin, bridge, gate and distant keep using the project's existing imported assets.
+- No existing world systems, controls, actions, assets or quality settings were removed.
+
 ## Verification
 - GitHub Actions Android build was triggered after the renderer and asset-loader changes. The latest status must be checked before claiming a successful build.
 - No target-phone FPS, memory or thermal measurements are available yet.
