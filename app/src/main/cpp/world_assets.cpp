@@ -226,6 +226,13 @@ const cgltf_accessor* characterAttribute(const cgltf_primitive*p,cgltf_attribute
         if(p->attributes[i].type==type&&p->attributes[i].index==0)return p->attributes[i].data;
     return nullptr;
 }
+bool allowedKnightAttachment(const cgltf_node&node){
+    if(!node.name)return false;
+    return std::strcmp(node.name,"Knight_Helmet")==0||
+           std::strcmp(node.name,"Knight_Cape")==0||
+           std::strcmp(node.name,"Round_Shield")==0||
+           std::strcmp(node.name,"1H_Sword")==0;
+}
 }
 bool loadCharacter(AAssetManager*manager,const char*path,CharacterAsset&out){
     releaseCharacter(out);
@@ -264,6 +271,8 @@ bool loadCharacter(AAssetManager*manager,const char*path,CharacterAsset&out){
     for(cgltf_size ni=0;ni<data->nodes_count;ni++){
         const cgltf_node&node=data->nodes[ni];
         if(!node.mesh)continue;
+        const bool isSkinned=node.skin!=nullptr;
+        if(!isSkinned&&!allowedKnightAttachment(node))continue;
         const int skinIndex=node.skin?(int)(node.skin-data->skins):-1;
         for(cgltf_size pi=0;pi<node.mesh->primitives_count;pi++){
             const cgltf_primitive&primitive=node.mesh->primitives[pi];
@@ -274,7 +283,7 @@ bool loadCharacter(AAssetManager*manager,const char*path,CharacterAsset&out){
             const cgltf_accessor*uvs=characterAttribute(&primitive,cgltf_attribute_type_texcoord);
             const cgltf_accessor*joints=characterAttribute(&primitive,cgltf_attribute_type_joints);
             const cgltf_accessor*weights=characterAttribute(&primitive,cgltf_attribute_type_weights);
-            if(!positions||!joints||!weights)continue;
+            if(!positions||(isSkinned&&(!joints||!weights)))continue;
             float factor[4]={1.f,1.f,1.f,1.f};const cgltf_image*image=nullptr;
             if(primitive.material&&primitive.material->has_pbr_metallic_roughness){
                 const auto&pbr=primitive.material->pbr_metallic_roughness;
@@ -302,11 +311,15 @@ bool loadCharacter(AAssetManager*manager,const char*path,CharacterAsset&out){
                     if(normals)cgltf_accessor_read_float(normals,vi,n,3);
                     if(colors)cgltf_accessor_read_float(colors,vi,col,4);
                     if(uvs)cgltf_accessor_read_float(uvs,vi,uv,2);
-                    if(!cgltf_accessor_read_uint(joints,vi,j,4)||!cgltf_accessor_read_float(weights,vi,w,4)){valid=false;break;}
+                    if(isSkinned&&(!cgltf_accessor_read_uint(joints,vi,j,4)||!cgltf_accessor_read_float(weights,vi,w,4))){valid=false;break;}
                     V v{p[0],p[1],p[2],n[0],n[1],n[2],col[0]*factor[0],col[1]*factor[1],col[2]*factor[2],uv[0],uv[1]};
                     float total=0.f;
-                    for(int k=0;k<4;k++){v.joints[k]=(uint16_t)std::min<cgltf_uint>(j[k],65535u);v.weights[k]=std::max(0.f,w[k]);total+=v.weights[k];}
-                    if(total<1e-5f){v.joints[0]=0;v.weights[0]=1.f;}else for(float&weight:v.weights)weight/=total;
+                    if(isSkinned){
+                        for(int k=0;k<4;k++){v.joints[k]=(uint16_t)std::min<cgltf_uint>(j[k],65535u);v.weights[k]=std::max(0.f,w[k]);total+=v.weights[k];}
+                        if(total<1e-5f){v.joints[0]=0;v.weights[0]=1.f;}else for(float&weight:v.weights)weight/=total;
+                    }else{
+                        v.joints[0]=0;v.weights[0]=1.f;
+                    }
                     tv[corner]=v;
                 }
                 if(!valid)continue;
@@ -330,9 +343,9 @@ bool loadCharacter(AAssetManager*manager,const char*path,CharacterAsset&out){
 
     for(cgltf_size ai=0;ai<data->animations_count;ai++){
         const cgltf_animation&src=data->animations[ai];
-        const bool idle=(src.name&&std::strcmp(src.name,"CharacterArmature|Idle")==0);
-        const bool walk=(src.name&&std::strcmp(src.name,"CharacterArmature|Walk")==0);
-        const bool run=(src.name&&std::strcmp(src.name,"CharacterArmature|Run")==0);
+        const bool idle=(src.name&&std::strcmp(src.name,"Idle")==0);
+        const bool walk=(src.name&&std::strcmp(src.name,"Walking_A")==0);
+        const bool run=(src.name&&std::strcmp(src.name,"Running_A")==0);
         if(!idle&&!walk&&!run)continue;
         AnimationClip clip;clip.name=src.name?src.name:"";clip.duration=0.f;
         for(cgltf_size ci=0;ci<src.channels_count;ci++){
