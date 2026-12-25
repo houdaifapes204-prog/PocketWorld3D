@@ -462,7 +462,7 @@ void makeModelMatrix(float*m,float x,float y,float z,float rot,float scale){
 }
 void makeCharacterModelMatrix(float*m,float x,float y,float z,float yawAngle,float rollAngle,float scale){
     const float c=std::cos(yawAngle),s=std::sin(yawAngle),cr=std::cos(rollAngle),sr=std::sin(rollAngle),pivot=.82f*scale;
-    const float v[16]={c*cr*scale,sr*scale,s*cr*scale,0,-c*sr*scale,cr*scale,-s*sr*scale,0,-s*scale,0,c*scale,0,x+c*sr*pivot,y+pivot-cr*pivot,z+s*sr*pivot,1};std::copy(v,v+16,m);
+    const float v[16]={c*scale,0,-s*scale,0,s*sr*scale,cr*scale,c*sr*scale,0,s*cr*scale,-sr*scale,c*cr*scale,0,x-s*sr*pivot,y+pivot-cr*pivot,z-c*sr*pivot,1};std::copy(v,v+16,m);
 }
 void applyBoneDelta(pw::CharacterAsset&character,const char*name,float ax,float ay,float az,float angle){
     const float length=std::max(.0001f,std::sqrt(ax*ax+ay*ay+az*az));ax/=length;ay/=length;az/=length;
@@ -710,7 +710,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRend
     if(selectedClip!=previousLocomotionClip){characterTime=0.f;previousLocomotionClip=selectedClip;}
     if(playerCharacter.loaded){
         pw::updateCharacter(playerCharacter,selectedClip,(playerAction==ACTION_ATTACK)?playerActionTime:characterTime);
-        if(playerAction==ACTION_JUMP||playerAction==ACTION_ROLL)applyProceduralActionPose(playerCharacter,playerAction,playerActionTime,playerActionDuration);
+        if(playerAction==ACTION_JUMP||playerAction==ACTION_ROLL){
+            applyProceduralActionPose(playerCharacter,playerAction,playerActionTime,playerActionDuration);
+            pw::rebuildCharacterPose(playerCharacter);
+        }
         float palette[64*16];
         for(const auto&part:playerCharacter.parts){
             if(part.nodeIndex<0||part.nodeIndex>=(int)playerCharacter.nodes.size())continue;

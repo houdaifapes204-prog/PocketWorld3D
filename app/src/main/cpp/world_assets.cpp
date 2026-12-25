@@ -417,6 +417,11 @@ void updateCharacter(CharacterAsset&character,int clipIndex,float timeSeconds){
     std::vector<uint8_t>done(character.nodes.size(),0);
     for(size_t i=0;i<character.nodes.size();i++)calculateWorld(character,(int)i,done);
 }
+void rebuildCharacterPose(CharacterAsset&character){
+    if(!character.loaded)return;
+    std::vector<uint8_t>done(character.nodes.size(),0);
+    for(size_t i=0;i<character.nodes.size();i++)calculateWorld(character,(int)i,done);
+}
 void getCharacterSkinPalette(const CharacterAsset&character,int skinIndex,int meshNodeIndex,float out64x16[64*16]){
     const float identity[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
     for(int i=0;i<64;i++)std::copy(identity,identity+16,out64x16+i*16);
