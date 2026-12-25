@@ -5,10 +5,6 @@ License: CC0 1.0 Universal (public domain). Imported GLB models contain optimize
 
 Included environment models: pine_tree, pine_tree_tall, broadleaf_tree, rock, rock_large, bush_green, grass_tuft_green, reeds, small_farmhouse, barn, country_cabin, old_general_store, farm_windmill, farm_gate, wooden_bridge, stone_arch_bridge, waterfall, pond_with_pier.
 
-Player model: Casual_Male.glb from Quaternius, Ultimate Modular Men (February 2022).
-Source mirror: https://poly.pizza/m/kZ3DmIoGip
-License: CC0 1.0 Universal. See LICENSE-Quaternius-CC0.txt. Runtime uses only Idle, Walk and Run locomotion clips.
-
 cgltf v1.15: https://github.com/jkuhlmann/cgltf — MIT license (see LICENSE-cgltf-MIT).
 stb_image v2.34: https://github.com/nothings/stb — public domain / MIT dual license; see header notice.
 
