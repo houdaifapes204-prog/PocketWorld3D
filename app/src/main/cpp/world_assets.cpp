@@ -345,8 +345,8 @@ bool loadCharacter(AAssetManager*manager,const char*path,CharacterAsset&out){
     for(cgltf_size ai=0;ai<data->animations_count;ai++){
         const cgltf_animation&src=data->animations[ai];
         const bool idle=(src.name&&std::strcmp(src.name,"Idle")==0);
-        const bool walk=(src.name&&std::strcmp(src.name,"Walking_A")==0);
-        const bool run=(src.name&&std::strcmp(src.name,"Running_A")==0);
+        const bool walk=(src.name&&(std::strcmp(src.name,"Walking_A")==0||std::strcmp(src.name,"Walk")==0));
+        const bool run=(src.name&&(std::strcmp(src.name,"Running_A")==0||std::strcmp(src.name,"Run")==0));
         const bool attackChop=(src.name&&std::strcmp(src.name,"1H_Melee_Attack_Chop")==0);
         const bool attackSlice=(src.name&&std::strcmp(src.name,"1H_Melee_Attack_Slice_Diagonal")==0);
         const bool reload=(src.name&&std::strcmp(src.name,"1H_Ranged_Reload")==0);
