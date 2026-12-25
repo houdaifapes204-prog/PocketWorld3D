@@ -1,31 +1,34 @@
-# RIVERBOUND
+# RIVERBOUND — Wild Coast Playtest
 
-A mobile-first third-person adventure prototype for Android, built in C++ with OpenGL ES 3.0 and a lightweight Java host. The in-game title is **RIVERBOUND**; PocketWorld3D remains the repository name.
+A mobile-first third-person natural-world exploration prototype for Android. The runtime is C++ and OpenGL ES 3.0 with a lightweight Java touch interface.
 
-## World
-- Streamed 3 x 3 chunk world with a low-poly fantasy kingdom keep, village buildings, bridges, river, waterfall and pond.
-- Imported CC0 GLB environment: trees, rocks, bushes, grass, reeds, farmhouse, barn, cabin, store, windmill, farm gate and bridges.
-- Embedded base-colour textures and vertex colours; bounded distance culling and chunk release.
+## Current playtest scene
+- A streamed island landscape with rolling meadow terrain and several procedural mountain masses.
+- A camera-following animated ocean surface around the island.
+- A procedural sky gradient with drifting volumetric-style cloud noise.
+- Lightweight instanced-style grass blade meshes that sway in the wind, plus imported tree, bush and rock GLB assets.
+- No village, castle, roads, river, combat HUD or decorative buildings in this playtest; the scene is focused on nature and traversal.
 
 ## Player and controls
-- Replaced the placeholder/casual model with a textured KayKit Knight adventurer. The model includes an animated 41-joint rig plus selected helmet, cape, round shield and sword attachments.
-- Runtime locomotion uses the Idle, Walking_A and Running_A animation clips.
-- Left-side virtual joystick provides continuous analogue movement and strafing.
-- Swipe on the right side orbits the third-person camera; the character turns with the movement direction and follows the camera heading while standing.
-- Camera-relative joystick movement with responsive character turning, sprint, jump, sword melee strikes, dodge roll, river drag and camera follow.
-- Pause/start menu, help instructions and balanced/high graphics toggle.
+- Uses the rigged "Casual Man" GLB, including Idle, Walk and Run animation clips.
+- Left virtual joystick provides camera-relative movement and turning.
+- Right-side swipe orbits the third-person camera.
+- Sprint and jump buttons remain on the right side of the HUD.
+- If the rigged character cannot load or the graphics driver falls back to a non-skeletal renderer, the prototype hides the player rather than displaying cube/primitive placeholder geometry.
 
-## Performance
-- C++ native renderer and Android AssetManager; cgltf parses GLB and stb_image decodes embedded base-colour images.
-- GPU skinning uses a 64-matrix uniform buffer (the current player has 41 joints).
-- 3 x 3 active chunk window; one missing chunk built per frame; distant buffers released.
-- Balanced quality is the default. High quality raises terrain detail and prop draw distance.
+## Performance approach
+- C++ native renderer with OpenGL ES 3.0, cgltf and stb_image.
+- 3 x 3 streamed chunk window; distant chunk buffers are released.
+- Terrain mesh detail is bounded by the balanced/high quality setting.
+- Grass is generated as a small number of lightweight triangles per chunk and animated in the vertex shader.
+- The ocean is one reusable mesh moved with the player.
+- Device performance, thermals, animation appearance and touch feel still require direct testing on the Condor NOVA 60i.
 
 ## Build
-Android SDK 35, NDK 27.2.12479018 and CMake 3.22.1. GitHub Actions builds a debug APK on pushes.
-
-## Status
-RIVERBOUND is still an early playable prototype, not a completed commercial open-world game. The world is stylized low-poly rather than photorealistic. It currently has no full quest/story campaign, NPC simulation, save/load system, dynamic weather, full rigid-body physics or production-quality shadow pipeline. Build success does not replace testing on the Condor NOVA 60i; FPS, memory and thermal behavior still need device measurements.
+Android SDK 35, NDK 27.2.12479018 and CMake 3.22.1. GitHub Actions builds a debug APK on pushes and pull requests targeting `main`.
 
 ## Asset licences
-See `app/src/main/assets/models/ASSET_CREDITS.txt` and the license files beside the assets.
+See `app/src/main/assets/models/ASSET_CREDITS.txt`. Nature assets are retained from the existing CC0 pack. The current human player is "Casual Man" by vinish.dev under CC BY 4.0 and is downloaded by the CI workflow. Existing legacy assets remain in the repository but are not rendered in the Wild Coast scene.
+
+## Status and visual target
+This is an early playable visual slice, not a photorealistic Red Dead Redemption-level game. The mountains, ocean and cloud field are procedural; the trees and player are licensed GLB assets. The current art direction aims for a natural, grounded look while staying within mobile rendering limits. A successful CI build does not prove it runs smoothly or looks correct on the target phone.
