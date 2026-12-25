@@ -11,3 +11,6 @@ License: CC0 1.0 Universal. See LICENSE-Quaternius-CC0.txt. Runtime uses only Id
 
 cgltf v1.15: https://github.com/jkuhlmann/cgltf — MIT license (see LICENSE-cgltf-MIT).
 stb_image v2.34: https://github.com/nothings/stb — public domain / MIT dual license; see header notice.
+
+
+Player character: optimized KayKit Knight GLB from KayKit Adventurers Character Pack 1.0 by Kay Lousberg. License: CC0 1.0 Universal. Model uses its embedded palette texture and selected Idle/Walking_A/Running_A clips. The optimized GLB was sourced from an open game-asset build that documents the KayKit CC0 provenance; the original pack license is included as LICENSE-KayKit-CC0.txt.
