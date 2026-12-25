@@ -45,6 +45,7 @@ jobs:
           curl -fL --retry 3 "$BASE/MarketStand_1.glb" -o app/src/main/assets/models/market_stand.glb
           curl -fL --retry 3 "$BASE/Well.glb" -o app/src/main/assets/models/village_well.glb
           curl -fL --retry 3 "$BASE/Cart.glb" -o app/src/main/assets/models/wooden_cart.glb
+          curl -fL --retry 3 "https://models.vinish.dev/people/casual-man.glb" -o app/src/main/assets/models/casual_man.glb
           python3 - <<'PY'
           from pathlib import Path
           for path in Path("app/src/main/assets/models").glob("*.glb"):
