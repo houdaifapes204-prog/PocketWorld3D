@@ -819,6 +819,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeTouc
         resetRequestPending=true;
         moveStickX=moveStickY=0.f;
         sprintRequested=false;
+        blockHeld=false;
     }
 }
 extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRender(JNIEnv*,jclass,jfloat deltaSeconds){

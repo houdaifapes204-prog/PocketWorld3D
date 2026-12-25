@@ -211,6 +211,7 @@ public final class MainActivity extends Activity {
     private void showMenu(boolean paused) {
         nativeTouch(0f, 0f, 5);
         nativeTouch(0f, 0f, 7);
+        nativeTouch(0f, 0f, 13);
         gameControls.setVisibility(View.GONE);
         cameraTouches.clear();
 
@@ -404,6 +405,7 @@ public final class MainActivity extends Activity {
     @Override protected void onPause() {
         nativeTouch(0f, 0f, 5);
         nativeTouch(0f, 0f, 7);
+        nativeTouch(0f, 0f, 13);
         if (joystick != null) joystick.resetStick();
         if (world != null) world.onPause();
         super.onPause();
