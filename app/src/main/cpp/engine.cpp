@@ -58,7 +58,7 @@ GLint useTextureLoc=-1,waterLoc=-1,timeLoc=-1,albedoLoc=-1,skinnedLoc=-1,bonePal
 float characterTime=0.f;
 int previousLocomotionClip=-1;
 int viewW=1,viewH=1;
-float playerX=0.f,playerZ=0.f,yaw=0.f,playerFacingYaw=0.f,cameraPitch=.30f;
+float playerX=0.f,playerZ=0.f,yaw=0.f,yawTarget=0.f,playerFacingYaw=0.f,cameraPitch=.30f,cameraPitchTarget=.30f;
 float velocityX=0.f,velocityZ=0.f,jumpY=0.f,jumpVelocity=0.f,animationTime=0.f;
 std::mutex inputMutex;
 float moveStickX=0.f,moveStickY=0.f,lookPendingX=0.f,lookPendingY=0.f;
@@ -68,6 +68,10 @@ bool attackRequestPending=false,rollRequestPending=false;
 enum PlayerAction { ACTION_NONE=0, ACTION_JUMP=1, ACTION_ATTACK=2, ACTION_ROLL=3 };
 PlayerAction playerAction=ACTION_NONE;
 float playerActionTime=0.f,playerActionDuration=0.f,rollFacingYaw=0.f;
+std::vector<float> poseBlendTranslation,poseBlendRotation,poseBlendScale;
+float poseBlendElapsed=0.f;
+bool poseBlendActive=false;
+int previousPoseAction=-1;
 int attackVariant=0,activeAttackClip=-1;
 bool highQuality=false,sprintActiveFrame=false;
 float worldTime=0.f;
@@ -605,6 +609,43 @@ void applyProceduralActionPose(pw::CharacterAsset&character,int action,float tim
         applyBoneDelta(character,"spine",1,0,0,.20f*tuck);
     }
 }
+void capturePoseBlend(){
+    if(!playerCharacter.loaded||playerCharacter.nodes.empty()){poseBlendActive=false;return;}
+    const size_t count=playerCharacter.nodes.size();
+    poseBlendTranslation.resize(count*3);poseBlendRotation.resize(count*4);poseBlendScale.resize(count*3);
+    for(size_t i=0;i<count;i++){
+        const auto&node=playerCharacter.nodes[i];
+        std::copy(node.translation,node.translation+3,poseBlendTranslation.begin()+i*3);
+        std::copy(node.rotation,node.rotation+4,poseBlendRotation.begin()+i*4);
+        std::copy(node.scale,node.scale+3,poseBlendScale.begin()+i*3);
+    }
+    poseBlendElapsed=0.f;poseBlendActive=true;
+}
+void blendPoseFromPrevious(float dt){
+    if(!poseBlendActive||!playerCharacter.loaded)return;
+    poseBlendElapsed+=std::clamp(dt,0.f,.05f);
+    constexpr float duration=.20f;
+    const float t=std::clamp(poseBlendElapsed/duration,0.f,1.f),blend=t*t*(3.f-2.f*t);
+    for(size_t i=0;i<playerCharacter.nodes.size();i++){
+        auto&node=playerCharacter.nodes[i];
+        for(int k=0;k<3;k++){
+            node.translation[k]=poseBlendTranslation[i*3+(size_t)k]+(node.translation[k]-poseBlendTranslation[i*3+(size_t)k])*blend;
+            node.scale[k]=poseBlendScale[i*3+(size_t)k]+(node.scale[k]-poseBlendScale[i*3+(size_t)k])*blend;
+        }
+        float from[4],to[4];for(int k=0;k<4;k++){from[k]=poseBlendRotation[i*4+(size_t)k];to[k]=node.rotation[k];}
+        float dot=from[0]*to[0]+from[1]*to[1]+from[2]*to[2]+from[3]*to[3];
+        if(dot<0.f){dot=-dot;for(float&v:to)v=-v;}
+        if(dot>.9995f){
+            float norm=0.f;for(int k=0;k<4;k++){node.rotation[k]=from[k]+(to[k]-from[k])*blend;norm+=node.rotation[k]*node.rotation[k];}
+            norm=1.f/std::max(.0001f,std::sqrt(norm));for(float&v:node.rotation)v*=norm;
+        }else{
+            const float theta=std::acos(std::clamp(dot,-1.f,1.f)),sinTheta=std::max(.0001f,std::sin(theta));
+            const float a=std::sin((1.f-blend)*theta)/sinTheta,b=std::sin(blend*theta)/sinTheta;
+            for(int k=0;k<4;k++)node.rotation[k]=from[k]*a+to[k]*b;
+        }
+    }
+    pw::rebuildCharacterPose(playerCharacter);if(t>=1.f)poseBlendActive=false;
+}
 void drawAsset(const Prop&p,const float*vp,float eyeX,float eyeY,float eyeZ){
     if(p.model<0||p.model>=M_COUNT)return;
     const float dx=p.x-eyeX,dy=terrainHeight(p.x,p.z)-eyeY,dz=p.z-eyeZ;
@@ -646,13 +687,16 @@ void simulate(float dt){
     }
     float stickX=std::clamp(rawStickX,-1.f,1.f);
     float stickForward=std::clamp(-rawStickY,-1.f,1.f);
-    float inputLength=std::sqrt(stickX*stickX+stickForward*stickForward);
+    float rawLength=std::sqrt(stickX*stickX+stickForward*stickForward);
     sprintActiveFrame=sprintNow;
-    if(inputLength>1.f){stickX/=inputLength;stickForward/=inputLength;inputLength=1.f;}
-
-    const bool hasInput=inputLength>.035f;
+    constexpr float deadZone=.10f;
+    float inputLength=rawLength>deadZone?std::clamp((rawLength-deadZone)/(1.f-deadZone),0.f,1.f):0.f;
+    inputLength=inputLength*inputLength*(3.f-2.f*inputLength);
+    if(rawLength>1e-4f){stickX=stickX/rawLength*inputLength;stickForward=stickForward/rawLength*inputLength;}
+    else{stickX=0.f;stickForward=0.f;}
+    const bool hasInput=inputLength>.025f;
     const bool inWater=inRiver(playerX,playerZ);
-    const float topSpeed=(sprintNow?4.25f:2.75f)*(inWater?.62f:1.f);
+    const float topSpeed=(sprintNow?5.15f:3.45f)*(inWater?.68f:1.f);
     float targetX=(std::sin(yaw)*stickForward+std::cos(yaw)*stickX)*topSpeed*inputLength;
     float targetZ=(-std::cos(yaw)*stickForward+std::sin(yaw)*stickX)*topSpeed*inputLength;
     if(playerAction==ACTION_ROLL){
@@ -660,7 +704,10 @@ void simulate(float dt){
         const float rollSpeed=5.0f*(progress<.55f?1.f:(1.f-progress)/.45f);
         targetX=std::sin(rollFacingYaw)*rollSpeed;targetZ=-std::cos(rollFacingYaw)*rollSpeed;
     }
-    const float acceleration=hasInput?(inWater?7.5f:14.f):(inWater?8.f:12.f);
+    const float velocityDot=targetX*velocityX+targetZ*velocityZ;
+    const bool reversing=hasInput&&velocityDot<-.15f;
+    const float acceleration=hasInput?(inWater?(reversing?13.f:9.f):(reversing?26.f:19.f))
+                                      :(inWater?10.f:22.f);
     const float maxDelta=acceleration*dt;
     velocityX+=std::clamp(targetX-velocityX,-maxDelta,maxDelta);
     velocityZ+=std::clamp(targetZ-velocityZ,-maxDelta,maxDelta);
@@ -671,11 +718,11 @@ void simulate(float dt){
     if(playerAction!=ACTION_ROLL&&inputLength>.06f){
         const float desired=std::atan2(targetX,-targetZ);
         const float angleDelta=std::atan2(std::sin(desired-playerFacingYaw),std::cos(desired-playerFacingYaw));
-        playerFacingYaw+=angleDelta*std::min(1.f,dt*16.f);
+        playerFacingYaw+=angleDelta*std::min(1.f,dt*18.f);
     }else if(playerAction!=ACTION_ROLL&&speed>.18f){
         const float desired=std::atan2(velocityX,-velocityZ);
         const float angleDelta=std::atan2(std::sin(desired-playerFacingYaw),std::cos(desired-playerFacingYaw));
-        playerFacingYaw+=angleDelta*std::min(1.f,dt*14.f);
+        playerFacingYaw+=angleDelta*std::min(1.f,dt*15.f);
     }
     if(jumpY>0.f||jumpVelocity>0.f){
         jumpY+=jumpVelocity*dt;jumpVelocity-=13.5f*dt;
@@ -687,7 +734,9 @@ void simulate(float dt){
             ||(playerAction!=ACTION_JUMP&&playerActionTime>=playerActionDuration);
         if(finished){playerAction=ACTION_NONE;playerActionTime=0.f;playerActionDuration=0.f;activeAttackClip=-1;}
     }
-    const float animationRate=speed>3.15f?1.12f:(speed>.16f?.78f:.55f);
+    const float animationRate=speed>3.45f
+        ?std::clamp(.82f+(speed/5.15f)*.38f,.82f,1.25f)
+        :(speed>.16f?std::clamp(.58f+(speed/3.45f)*.48f,.58f,1.08f):.72f);
     animationTime+=dt*(2.f+speed*2.2f);characterTime+=dt*animationRate;worldTime+=dt;
 }
 }
@@ -705,7 +754,8 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeInit
     }
     velocityX=velocityZ=jumpY=jumpVelocity=0.f;
     playerAction=ACTION_NONE;playerActionTime=playerActionDuration=0.f;activeAttackClip=-1;attackVariant=0;
-    playerX=playerZ=yaw=playerFacingYaw=0.f;
+    playerX=playerZ=yaw=yawTarget=playerFacingYaw=0.f;
+    cameraPitch=cameraPitchTarget=.30f;poseBlendActive=false;poseBlendElapsed=0.f;previousPoseAction=-1;
     characterTime=0.f;previousLocomotionClip=-1;
     assetManager=AAssetManager_fromJava(env,javaAssets);
     const char*version=(const char*)glGetString(GL_VERSION);LOGI("OpenGL device: %s",version?version:"unknown");
@@ -776,12 +826,17 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRend
         doQuality=qualityRequestPending;qualityRequestPending=false;
         requestedQuality=qualityRequested;
     }
-    yaw-=lookX*5.2f;
-    cameraPitch=std::clamp(cameraPitch-lookY*2.2f,-.06f,.78f);
+        const float frameDt=std::clamp(deltaSeconds,0.f,.05f);
+    yawTarget=std::atan2(std::sin(yawTarget-lookX*4.0f),std::cos(yawTarget-lookX*4.0f));
+    cameraPitchTarget=std::clamp(cameraPitchTarget+lookY*1.35f,-.12f,.80f);
+    const float cameraBlend=1.f-std::exp(-14.f*frameDt);
+    const float yawDelta=std::atan2(std::sin(yawTarget-yaw),std::cos(yawTarget-yaw));
+    yaw+=yawDelta*cameraBlend;
+    cameraPitch+=(cameraPitchTarget-cameraPitch)*(1.f-std::exp(-11.f*frameDt));
     if(std::sqrt(velocityX*velocityX+velocityZ*velocityZ)<.18f)
         playerFacingYaw=yaw;
     if(doReset){
-        playerX=0.f;playerZ=0.f;yaw=0.f;playerFacingYaw=0.f;
+        playerX=0.f;playerZ=0.f;yaw=yawTarget=0.f;playerFacingYaw=0.f;
         velocityX=velocityZ=0.f;jumpY=jumpVelocity=0.f;
     }
     if(doJump&&jumpY<=0.f&&jumpVelocity<=0.f&&playerAction!=ACTION_ROLL){
@@ -802,9 +857,13 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRend
     const float ground=terrainHeight(playerX,playerZ);
     const float bob=std::min(.045f,std::sqrt(velocityX*velocityX+velocityZ*velocityZ)*.012f)
                    *std::fabs(std::sin(animationTime*5.f));
-    const float distance=7.8f;
-    const float ex=playerX-std::sin(yaw)*distance,ey=ground+2.0f+cameraPitch*5.0f,ez=playerZ+std::cos(yaw)*distance;
-    float view[16],proj[16],vp[16];lookAt(view,ex,ey,ez,playerX,ground+1.15f+jumpY,playerZ);
+    const float distance=7.6f;
+    const float horizontalDistance=distance*std::cos(cameraPitch);
+    const float targetY=ground+1.12f+jumpY;
+    const float ex=playerX-std::sin(yaw)*horizontalDistance;
+    const float ey=targetY+std::sin(cameraPitch)*distance;
+    const float ez=playerZ+std::cos(yaw)*horizontalDistance;
+    float view[16],proj[16],vp[16];lookAt(view,ex,ey,ez,playerX,targetY,playerZ);
     perspective(proj,.94f,(float)viewW/(float)viewH,.1f,160.f);multiply(vp,proj,view);
     glUseProgram(program);
     glUniform3f(lightLoc,-.38f,-.82f,-.31f);glUniform3f(eyeLoc,ex,ey,ez);
@@ -827,18 +886,23 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRend
     const float playerSpeed=std::sqrt(velocityX*velocityX+velocityZ*velocityZ);
     const float rollProgress=(playerAction==ACTION_ROLL)?std::clamp(playerActionTime/std::max(.01f,playerActionDuration),0.f,1.f):0.f;
     const float rollAngle=(playerAction==ACTION_ROLL)?rollProgress*2.f*PI:0.f;
-    makeCharacterModelMatrix(actorModel,playerX,ground+jumpY+bob,playerZ,playerFacingYaw+PI,rollAngle,.84f);
+    makeCharacterModelMatrix(actorModel,playerX,ground+jumpY+bob,playerZ,playerFacingYaw+PI,rollAngle,.92f);
     int locomotion=playerCharacter.idleClip;
     if((playerSpeed>3.05f||(sprintActiveFrame&&playerSpeed>2.2f))&&playerCharacter.runClip>=0)locomotion=playerCharacter.runClip;
     else if(playerSpeed>.16f&&playerCharacter.walkClip>=0)locomotion=playerCharacter.walkClip;
     const int selectedClip=(playerAction==ACTION_ATTACK&&activeAttackClip>=0)?activeAttackClip:locomotion;
-    if(selectedClip!=previousLocomotionClip){characterTime=0.f;previousLocomotionClip=selectedClip;}
+    const int actionMode=(int)playerAction;
+    if(selectedClip!=previousLocomotionClip||actionMode!=previousPoseAction){
+        capturePoseBlend();if(selectedClip!=previousLocomotionClip)characterTime=0.f;
+        previousLocomotionClip=selectedClip;previousPoseAction=actionMode;
+    }
     if(playerCharacter.loaded){
         pw::updateCharacter(playerCharacter,selectedClip,(playerAction==ACTION_ATTACK)?playerActionTime:characterTime);
         if(playerAction==ACTION_JUMP||playerAction==ACTION_ROLL){
             applyProceduralActionPose(playerCharacter,playerAction,playerActionTime,playerActionDuration);
             pw::rebuildCharacterPose(playerCharacter);
         }
+        blendPoseFromPrevious(frameDt);
         float palette[64*16];
         for(const auto&part:playerCharacter.parts){
             if(part.nodeIndex<0||part.nodeIndex>=(int)playerCharacter.nodes.size())continue;
