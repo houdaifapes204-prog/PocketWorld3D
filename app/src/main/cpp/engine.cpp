@@ -22,7 +22,8 @@ using pw::ModelPart;
 enum ModelId {
     M_PINE=0, M_PINE_TALL, M_BROADLEAF, M_ROCK, M_ROCK_LARGE,
     M_BUSH, M_GRASS, M_REEDS, M_HOUSE, M_BARN, M_BRIDGE,
-    M_WATERFALL, M_POND, M_CABIN, M_STORE, M_WINDMILL, M_FARM_GATE, M_STONE_BRIDGE, M_CASTLE, M_COUNT
+    M_WATERFALL, M_POND, M_CABIN, M_STORE, M_WINDMILL, M_FARM_GATE, M_STONE_BRIDGE, M_CASTLE,
+    M_MEDIEVAL_HOUSE, M_INN, M_BELL_TOWER, M_MARKET_STAND, M_WELL, M_CART, M_COUNT
 };
 const char* MODEL_PATHS[M_COUNT]={
     "models/pine_tree.glb","models/pine_tree_tall.glb","models/broadleaf_tree.glb",
@@ -30,7 +31,9 @@ const char* MODEL_PATHS[M_COUNT]={
     "models/grass_tuft_green.glb","models/reeds.glb","models/small_farmhouse.glb",
     "models/barn.glb","models/wooden_bridge.glb","models/waterfall.glb",
     "models/pond_with_pier.glb","models/country_cabin.glb","models/old_general_store.glb",
-    "models/farm_windmill.glb","models/farm_gate.glb","models/stone_arch_bridge.glb",nullptr
+    "models/farm_windmill.glb","models/farm_gate.glb","models/stone_arch_bridge.glb",nullptr,
+    "models/medieval_house.glb","models/medieval_inn.glb","models/bell_tower.glb",
+    "models/market_stand.glb","models/village_well.glb","models/wooden_cart.glb"
 };
 struct Prop {
     int model=0;
@@ -508,8 +511,14 @@ void buildChunk(Chunk&c,int detail){
         addProp(c,M_CABIN,23.f,-27.f,-.25f,.70f,.02f,2.4f);
         addProp(c,M_FARM_GATE,15.f,-8.f,.35f,.56f,.12f,1.25f);
         addProp(c,M_CASTLE,8.f,-30.f,-.12f,.34f,.08f,3.6f);
+        addProp(c,M_INN,22.f,-15.f,.12f,.56f,.08f,2.8f);
+        addProp(c,M_BELL_TOWER,27.f,-28.f,-.08f,.38f,.05f,1.6f);
+        addProp(c,M_MARKET_STAND,25.f,-8.f,.22f,.62f,.04f,1.0f);
+        addProp(c,M_CART,17.f,-9.f,-.35f,.66f,.04f,.65f);
     }
     if(c.x==-1&&c.z==-1){
+        addProp(c,M_MEDIEVAL_HOUSE,-7.f,-17.f,.18f,.58f,.06f,2.4f);
+        addProp(c,M_WELL,-17.f,-15.f,.1f,.72f,.02f,.8f);
         addProp(c,M_WINDMILL,-23.f,-19.f,.12f,.78f,.16f,1.7f);
         addProp(c,M_STORE,-24.f,-28.f,-.15f,.67f,.16f,2.8f);
         addProp(c,M_BARN,-10.f,-25.f,.35f,.48f,.62f,2.2f);

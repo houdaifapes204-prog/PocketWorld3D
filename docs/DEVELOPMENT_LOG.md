@@ -44,6 +44,12 @@
 - Increased deterministic forest coverage slightly and added a scenic stream corridor with a waterfall, pond, cabin, bridge, gate and distant keep using the project's existing imported assets.
 - No existing world systems, controls, actions, assets or quality settings were removed.
 
+## 2026-12-25 — Medieval village model expansion
+- Added six lightweight non-combat environment models from Quaternius Medieval Village Pack: a medieval house, inn, bell tower, market stand, well and wooden cart.
+- The models are fetched at build time from a pinned source revision, validated as GLB files, and loaded through the existing model loader.
+- Placed the new structures in the opening forest/river settlement to make the first explorable region feel like a populated fantasy village.
+- Added source and CC0 1.0 licensing notes; no existing models or gameplay systems were removed.
+
 ## Verification
 - GitHub Actions Android build was triggered after the renderer and asset-loader changes. The latest status must be checked before claiming a successful build.
 - No target-phone FPS, memory or thermal measurements are available yet.

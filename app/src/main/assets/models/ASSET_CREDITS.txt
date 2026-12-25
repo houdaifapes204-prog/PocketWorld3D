@@ -10,3 +10,10 @@ stb_image v2.34: https://github.com/nothings/stb — public domain / MIT dual li
 
 
 Player character: optimized KayKit Knight GLB from KayKit Adventurers Character Pack 1.0 by Kay Lousberg. License: CC0 1.0 Universal. Model uses its embedded palette texture and selected Idle/Walking_A/Running_A clips. The optimized GLB was sourced from an open game-asset build that documents the KayKit CC0 provenance; the original pack license is included as LICENSE-KayKit-CC0.txt.
+
+
+Medieval village buildings and props: Quaternius, Medieval Village Pack.
+Source: https://quaternius.com/packs/medievalvillage.html
+Imported GLB files: House_1, Inn, Bell_Tower, MarketStand_1, Well and Cart.
+License: CC0 1.0 Universal (public domain). The source pack lists CC0; only non-weapon building and village-prop models are included.
+Source mirror pinned to trebeljahr/quaternius-showcase commit e47a86cdc6a7c57ea8c8e515602953da2e24c50e.
