@@ -51,7 +51,7 @@ GLuint program=0,playerBuffer=0,groundTexture=0;
 bool simpleRenderer=false;
 GLsizei playerCount=0;
 GLint mvpLoc=-1,modelLoc=-1,lightLoc=-1,eyeLoc=-1;
-GLint useTextureLoc=-1,waterLoc=-1,timeLoc=-1,albedoLoc=-1,skinnedLoc=-1;
+GLint useTextureLoc=-1,waterLoc=-1,timeLoc=-1,albedoLoc=-1,skinnedLoc=-1,bonePaletteLoc=-1;
 float characterTime=0.f;
 int previousLocomotionClip=-1;
 int viewW=1,viewH=1;
@@ -205,13 +205,21 @@ bool makeProgram(){
         precision highp float;
         layout(location=0) in vec3 aPos;layout(location=1) in vec3 aNormal;
         layout(location=2) in vec3 aColor;layout(location=3) in vec2 aUV;
+        layout(location=4) in uvec4 aJoints;layout(location=5) in vec4 aWeights;
         uniform mat4 uMVP;uniform mat4 uModel;uniform vec3 uEye;
-        uniform int uWater;uniform float uTime;
+        uniform int uWater;uniform float uTime;uniform int uSkinned;
+        uniform mat4 uBones[48];
         out vec3 vColor;out vec3 vNormal;out float vDistance;out vec2 vUV;
         void main(){
           vec3 p=aPos;if(uWater==1)p.y+=sin(aPos.x*.62+uTime)*.025;
-          vec4 local=vec4(p,1.0);vec4 world=uModel*local;
-          gl_Position=uMVP*local;vColor=aColor;vNormal=mat3(uModel)*aNormal;vDistance=distance(world.xyz,uEye);vUV=aUV;
+          mat4 skin=mat4(1.0);
+          if(uSkinned==1){
+            skin=uBones[aJoints.x]*aWeights.x+uBones[aJoints.y]*aWeights.y+
+                 uBones[aJoints.z]*aWeights.z+uBones[aJoints.w]*aWeights.w;
+          }
+          vec4 local=skin*vec4(p,1.0);vec4 world=uModel*local;
+          gl_Position=uMVP*local;vColor=aColor;vNormal=mat3(uModel*skin)*aNormal;
+          vDistance=distance(world.xyz,uEye);vUV=aUV;
         })";
         const char*fallbackFS=R"(#version 300 es
         precision mediump float;
@@ -226,7 +234,7 @@ bool makeProgram(){
           fragColor=vec4(mix(base*light,vec3(.49,.67,.76),fog),1.0);
         })";
         program=linkProgramFromSources(fallbackVS,fallbackFS,"RIVERBOUND fallback");
-        if(program){simpleRenderer=true;LOGI("Safe fallback renderer active (skeletal animation fallback)");}
+        if(program)LOGI("Skin-preserving GLES fallback active (48 matrix uniform palette)");
     }
     // Emergency renderer: deliberately tiny shader for mobile drivers that reject
     // the full skinning shader and the first fallback. It still draws textured GLB
@@ -276,6 +284,7 @@ bool makeProgram(){
     lightLoc=glGetUniformLocation(program,"uLightDir");eyeLoc=glGetUniformLocation(program,"uEye");
     useTextureLoc=glGetUniformLocation(program,"uUseTexture");waterLoc=glGetUniformLocation(program,"uWater");
     skinnedLoc=glGetUniformLocation(program,"uSkinned");
+    bonePaletteLoc=glGetUniformLocation(program,"uBones[0]");
     const GLuint skinBlock=glGetUniformBlockIndex(program,"SkinPalette");
     if(skinBlock!=GL_INVALID_INDEX)glUniformBlockBinding(program,skinBlock,0);
     timeLoc=glGetUniformLocation(program,"uTime");albedoLoc=glGetUniformLocation(program,"uAlbedo");
@@ -835,6 +844,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRend
                 glBindBuffer(GL_UNIFORM_BUFFER,boneBuffer);
                 glBufferSubData(GL_UNIFORM_BUFFER,0,sizeof(palette),palette);
                 glBindBufferBase(GL_UNIFORM_BUFFER,0,boneBuffer);
+                if(bonePaletteLoc>=0)glUniformMatrix4fv(bonePaletteLoc,48,GL_FALSE,palette);
             }
             glUniform1i(useTextureLoc,part.texture?1:0);
             if(part.texture){glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,part.texture);}
