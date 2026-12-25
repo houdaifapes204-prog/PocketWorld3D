@@ -52,8 +52,10 @@ GLint mvpLoc=-1,modelLoc=-1,lightLoc=-1,eyeLoc=-1;
 GLint useTextureLoc=-1,waterLoc=-1,timeLoc=-1,albedoLoc=-1,skinnedLoc=-1;
 float characterTime=0.f;
 int viewW=1,viewH=1;
-float playerX=0.f,playerZ=0.f,yaw=0.f,cameraPitch=.30f;
+float playerX=0.f,playerZ=0.f,yaw=0.f,playerFacingYaw=0.f,cameraPitch=.30f;
 float velocityX=0.f,velocityZ=0.f,jumpY=0.f,jumpVelocity=0.f,animationTime=0.f;
+float moveStickX=0.f,moveStickY=0.f;
+bool sprintActive=false,highQuality=false;
 float worldTime=0.f;
 constexpr float PI=3.1415926535f,CHUNK_SIZE=32.f;
 
@@ -346,7 +348,8 @@ void ensureChunks(){
         for(const auto&chunk:chunks)if(chunk.x==x&&chunk.z==z){found=true;break;}
         if(!found){
             Chunk chunk{};chunk.x=x;chunk.z=z;
-            buildChunk(chunk,(offset[0]==0&&offset[1]==0)?24:14);
+            buildChunk(chunk,(offset[0]==0&&offset[1]==0)
+                ?(highQuality?30:24):(highQuality?18:14));
             chunks.push_back(std::move(chunk));
             LOGI("Loaded world chunk %d,%d active=%d",x,z,(int)chunks.size());
             break;
@@ -386,7 +389,8 @@ void makeModelMatrix(float*m,float x,float y,float z,float rot,float scale){
 void drawAsset(const Prop&p,const float*vp,float eyeX,float eyeY,float eyeZ){
     if(p.model<0||p.model>=M_COUNT)return;
     const float dx=p.x-eyeX,dy=terrainHeight(p.x,p.z)-eyeY,dz=p.z-eyeZ;
-    if(dx*dx+dy*dy+dz*dz>58.f*58.f)return;
+    const float drawRadius=highQuality?68.f:58.f;
+    if(dx*dx+dy*dy+dz*dz>drawRadius*drawRadius)return;
     float model[16],mvp[16];
     makeModelMatrix(model,p.x,terrainHeight(p.x,p.z)+p.yOffset,p.z,p.rotation,p.scale);
     multiply(mvp,vp,model);
@@ -415,17 +419,37 @@ void movePlayer(float dx,float dz){
 }
 void simulate(float dt){
     dt=std::clamp(dt,0.f,.05f);
-    const float waterDrag=inRiver(playerX,playerZ)?7.0f:4.0f;
+    float stickX=std::clamp(moveStickX,-1.f,1.f);
+    float stickForward=std::clamp(-moveStickY,-1.f,1.f);
+    float inputLength=std::sqrt(stickX*stickX+stickForward*stickForward);
+    if(inputLength>1.f){stickX/=inputLength;stickForward/=inputLength;inputLength=1.f;}
+
+    const bool hasInput=inputLength>.035f;
+    const bool inWater=inRiver(playerX,playerZ);
+    const float topSpeed=(sprintActive?4.25f:2.75f)*(inWater?.62f:1.f);
+    const float targetX=(std::sin(yaw)*stickForward+std::cos(yaw)*stickX)*topSpeed*inputLength;
+    const float targetZ=(-std::cos(yaw)*stickForward+std::sin(yaw)*stickX)*topSpeed*inputLength;
+    const float acceleration=hasInput?(inWater?7.5f:14.f):(inWater?8.f:12.f);
+    const float maxDelta=acceleration*dt;
+    velocityX+=std::clamp(targetX-velocityX,-maxDelta,maxDelta);
+    velocityZ+=std::clamp(targetZ-velocityZ,-maxDelta,maxDelta);
+
     movePlayer(velocityX*dt,velocityZ*dt);
-    const float friction=std::exp(-waterDrag*dt);
-    velocityX*=friction;velocityZ*=friction;
     const float speed=std::sqrt(velocityX*velocityX+velocityZ*velocityZ);
-    if(speed<.035f){velocityX=velocityZ=0.f;}
+    if(!hasInput&&speed<.055f){velocityX=0.f;velocityZ=0.f;}
+    if(speed>.18f){
+        const float desired=std::atan2(velocityX,-velocityZ);
+        const float angleDelta=std::atan2(std::sin(desired-playerFacingYaw),std::cos(desired-playerFacingYaw));
+        playerFacingYaw+=angleDelta*std::min(1.f,dt*11.f);
+    }
     if(jumpY>0.f||jumpVelocity>0.f){
         jumpY+=jumpVelocity*dt;jumpVelocity-=13.5f*dt;
         if(jumpY<=0.f){jumpY=0.f;jumpVelocity=0.f;}
     }
-    animationTime+=dt*(2.f+speed*2.2f);characterTime+=dt*(speed>2.f?1.2f:(speed>.12f?1.f:.5f));worldTime+=dt;
+    const float animationRate=speed>3.15f?1.12f:(speed>.16f?.78f:.55f);
+    animationTime+=dt*(2.f+speed*2.2f);
+    characterTime+=dt*animationRate;
+    worldTime+=dt;
 }
 }
 
@@ -440,7 +464,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeInit
     for(auto&model:worldModels)pw::releaseModel(model);
     pw::releaseCharacter(playerCharacter);
     loadWorldModels();
-    const bool characterLoaded=pw::loadCharacter(assetManager,"models/player_casual_male.glb",playerCharacter);
+    const bool characterLoaded=pw::loadCharacter(assetManager,"models/player_hero.glb",playerCharacter);
     if(!characterLoaded)buildFallbackPlayer();
     if(boneBuffer)glDeleteBuffers(1,&boneBuffer);
     glGenBuffers(1,&boneBuffer);
@@ -456,17 +480,34 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeResi
     viewW=std::max(1,(int)w);viewH=std::max(1,(int)h);glViewport(0,0,viewW,viewH);
 }
 extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeTouch(JNIEnv*,jclass,jfloat dx,jfloat dy,jint action){
-    if(action==1){
-        const float forward=std::clamp(-dy*52.f,-2.2f,2.2f);
-        const float strafe=std::clamp(dx*38.f,-1.8f,1.8f);
-        velocityX+= (std::sin(yaw)*forward+std::cos(yaw)*strafe)*.18f;
-        velocityZ+= (-std::cos(yaw)*forward+std::sin(yaw)*strafe)*.18f;
-        const float speed=std::sqrt(velocityX*velocityX+velocityZ*velocityZ);
-        if(speed>4.4f){velocityX*=4.4f/speed;velocityZ*=4.4f/speed;}
-    }else if(action==2){
-        yaw-=dx*5.2f;cameraPitch=std::clamp(cameraPitch-dy*2.2f,-.05f,.78f);
-    }else if(action==3&&jumpY<=0.f&&jumpVelocity<=0.f){
-        jumpVelocity=5.3f;
+    if(action==2){
+        yaw-=dx*5.2f;
+        cameraPitch=std::clamp(cameraPitch-dy*2.2f,-.06f,.78f);
+        if(std::sqrt(velocityX*velocityX+velocityZ*velocityZ)<.18f)
+            playerFacingYaw=yaw;
+    }else if(action==3){
+        if(jumpY<=0.f&&jumpVelocity<=0.f)jumpVelocity=5.3f;
+    }else if(action==4){
+        moveStickX=std::clamp(dx,-1.f,1.f);
+        moveStickY=std::clamp(dy,-1.f,1.f);
+    }else if(action==5){
+        moveStickX=0.f;moveStickY=0.f;
+    }else if(action==6){
+        sprintActive=true;
+    }else if(action==7){
+        sprintActive=false;
+    }else if(action==8){
+        const bool requested=dx>.5f;
+        if(requested!=highQuality){
+            highQuality=requested;
+            for(auto&chunk:chunks)releaseChunk(chunk);
+            chunks.clear();
+            ensureChunks();
+        }
+    }else if(action==9){
+        playerX=0.f;playerZ=0.f;yaw=0.f;playerFacingYaw=0.f;
+        velocityX=velocityZ=0.f;moveStickX=moveStickY=0.f;
+        jumpY=jumpVelocity=0.f;sprintActive=false;
     }
 }
 extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRender(JNIEnv*,jclass,jfloat deltaSeconds){
@@ -497,7 +538,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRend
     for(const auto&c:chunks)for(const auto&p:c.props)drawAsset(p,vp,ex,ey,ez);
 
     float actorModel[16];
-    makeModelMatrix(actorModel,playerX,ground+jumpY+bob,playerZ,yaw+PI,1.f);
+    makeModelMatrix(actorModel,playerX,ground+jumpY+bob,playerZ,playerFacingYaw+PI,1.f);
     const float playerSpeed=std::sqrt(velocityX*velocityX+velocityZ*velocityZ);
     int locomotion=playerCharacter.idleClip;
     if(playerSpeed>2.0f&&playerCharacter.runClip>=0)locomotion=playerCharacter.runClip;
