@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <application
         android:allowBackup="false"
-        android:label="Pocket World 3D"
+        android:label="RIVERBOUND"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false"
         android:hardwareAccelerated="true">
