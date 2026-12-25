@@ -74,3 +74,19 @@
 2. Check imported asset orientation/scale and character pose in a real rendering run.
 3. Profile draw calls, frame time and memory on the Condor NOVA 60i.
 4. Add instancing/LOD and improve terrain, water and lighting after profiling.
+
+
+## 2026-12-25 — Wild Coast natural-world playtest
+- Created an isolated `nature-realism-playtest` branch so the existing `main` release remains untouched.
+- Replaced the rendered village/keep/road/river scene with a natural island terrain slice: rolling meadow, procedural mountain masses, shoreline falloff and a bounded walkable area.
+- Added an animated full-screen sky shader with drifting cloud noise, a reusable animated ocean plane and wind-swaying grass blade meshes.
+- Kept imported natural tree, bush and rock assets; legacy building assets remain in the repository but are no longer loaded into the scene.
+- Switched the player loader to the rigged Casual Man GLB, added aliases for its Idle/Walk/Run clip names and removed the visible fallback primitive so a broken rig cannot appear as cubes.
+- Simplified the mobile HUD to a left movement stick, right-side camera swipe, sprint, jump and pause. Camera-relative movement and the 3 x 3 chunk streamer remain.
+- CI downloads the CC BY 4.0 human asset and checks the GLB header before building.
+
+## Verification for Wild Coast
+- Build and APK packaging must be checked in the pull-request Actions run.
+- The external GLB download still needs CI confirmation.
+- No gameplay rendering, touch feel, FPS, memory, thermal or battery measurements have been performed on the target phone.
+- The scene is a mobile-friendly realistic-direction prototype, not photorealistic Red Dead Redemption fidelity.
