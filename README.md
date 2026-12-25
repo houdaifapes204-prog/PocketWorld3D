@@ -3,7 +3,7 @@
 A mobile-first third-person adventure prototype for Android, built in C++ with OpenGL ES 3.0 and a lightweight Java host. The in-game title is **RIVERBOUND**; PocketWorld3D remains the repository name.
 
 ## World
-- Streamed 3 x 3 chunk world with terrain, river channel, animated water, village buildings, bridges, a waterfall and pond.
+- Streamed 3 x 3 chunk world with a low-poly fantasy kingdom keep, village buildings, bridges, river, waterfall and pond.
 - Imported CC0 GLB environment: trees, rocks, bushes, grass, reeds, farmhouse, barn, cabin, store, windmill, farm gate and bridges.
 - Embedded base-colour textures and vertex colours; bounded distance culling and chunk release.
 
@@ -12,7 +12,7 @@ A mobile-first third-person adventure prototype for Android, built in C++ with O
 - Runtime locomotion uses the Idle, Walking_A and Running_A animation clips.
 - Left-side virtual joystick provides continuous analogue movement and strafing.
 - Swipe on the right side orbits the third-person camera; the character turns with the movement direction and follows the camera heading while standing.
-- Sprint and jump buttons, horizontal acceleration/deceleration, river drag, swept collision and camera follow.
+- Camera-relative joystick movement with responsive character turning, sprint, jump, sword melee strikes, dodge roll, river drag and camera follow.
 - Pause/start menu, help instructions and balanced/high graphics toggle.
 
 ## Performance

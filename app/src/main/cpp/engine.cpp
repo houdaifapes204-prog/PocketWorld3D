@@ -22,7 +22,7 @@ using pw::ModelPart;
 enum ModelId {
     M_PINE=0, M_PINE_TALL, M_BROADLEAF, M_ROCK, M_ROCK_LARGE,
     M_BUSH, M_GRASS, M_REEDS, M_HOUSE, M_BARN, M_BRIDGE,
-    M_WATERFALL, M_POND, M_CABIN, M_STORE, M_WINDMILL, M_FARM_GATE, M_STONE_BRIDGE, M_COUNT
+    M_WATERFALL, M_POND, M_CABIN, M_STORE, M_WINDMILL, M_FARM_GATE, M_STONE_BRIDGE, M_CASTLE, M_COUNT
 };
 const char* MODEL_PATHS[M_COUNT]={
     "models/pine_tree.glb","models/pine_tree_tall.glb","models/broadleaf_tree.glb",
@@ -30,7 +30,7 @@ const char* MODEL_PATHS[M_COUNT]={
     "models/grass_tuft_green.glb","models/reeds.glb","models/small_farmhouse.glb",
     "models/barn.glb","models/wooden_bridge.glb","models/waterfall.glb",
     "models/pond_with_pier.glb","models/country_cabin.glb","models/old_general_store.glb",
-    "models/farm_windmill.glb","models/farm_gate.glb","models/stone_arch_bridge.glb"
+    "models/farm_windmill.glb","models/farm_gate.glb","models/stone_arch_bridge.glb",nullptr
 };
 struct Prop {
     int model=0;
@@ -60,6 +60,11 @@ std::mutex inputMutex;
 float moveStickX=0.f,moveStickY=0.f,lookPendingX=0.f,lookPendingY=0.f;
 bool sprintRequested=false,qualityRequestPending=false,qualityRequested=false;
 bool jumpRequestPending=false,resetRequestPending=false;
+bool attackRequestPending=false,rollRequestPending=false;
+enum PlayerAction { ACTION_NONE=0, ACTION_JUMP=1, ACTION_ATTACK=2, ACTION_ROLL=3 };
+PlayerAction playerAction=ACTION_NONE;
+float playerActionTime=0.f,playerActionDuration=0.f,rollFacingYaw=0.f;
+int attackVariant=0,activeAttackClip=-1;
 bool highQuality=false,sprintActiveFrame=false;
 float worldTime=0.f;
 constexpr float PI=3.1415926535f,CHUNK_SIZE=32.f;
@@ -140,7 +145,7 @@ bool makeProgram(){
     layout(location=4) in uvec4 aJoints;
     layout(location=5) in vec4 aWeights;
     layout(std140) uniform SkinPalette { mat4 uBones[64]; };
-    uniform mat4 uMVP;uniform mat4 uModel;uniform vec3 uEye;uniform int uSkinned;
+    uniform mat4 uMVP;uniform mat4 uModel;uniform vec3 uEye;uniform int uSkinned;uniform int uWater;uniform float uTime;
     out vec3 vColor;out vec3 vNormal;out float vDistance;out vec2 vUV;
     void main(){
       mat4 skin=mat4(1.0);
@@ -148,7 +153,9 @@ bool makeProgram(){
         skin=uBones[aJoints.x]*aWeights.x+uBones[aJoints.y]*aWeights.y+
              uBones[aJoints.z]*aWeights.z+uBones[aJoints.w]*aWeights.w;
       }
-      vec4 local=skin*vec4(aPos,1.0);
+      vec3 displaced=aPos;
+      if(uWater==1){displaced.y+=sin(aPos.x*0.62+uTime*1.35)*0.045+sin(aPos.z*0.78-uTime*1.08)*0.026;}
+      vec4 local=skin*vec4(displaced,1.0);
       vec4 world=uModel*local;gl_Position=uMVP*local;
       vColor=aColor;vNormal=mat3(uModel*skin)*aNormal;vDistance=distance(world.xyz,uEye);vUV=aUV;
     })";
@@ -163,11 +170,12 @@ bool makeProgram(){
       vec3 base=vColor;
       if(uUseTexture==1) base*=texture(uAlbedo,vUV).rgb;
       if(uWater==1){
-        float wave=sin(vUV.x*18.0+uTime*1.35)+sin(vUV.y*14.0-uTime*1.05);
-        float sparkle=pow(max(0.0,sin(vUV.x*31.0+vUV.y*23.0+uTime*2.0)),12.0);
-        base=mix(vec3(0.025,0.17,0.24),vec3(0.09,0.40,0.48),0.48+0.13*wave);
-        base+=vec3(0.22,0.28,0.25)*sparkle;
-        diffuse=max(diffuse,0.55);
+        float wave=sin(vUV.x*22.0+uTime*1.45)+sin(vUV.y*18.0-uTime*1.12);
+        float sparkle=pow(max(0.0,sin(vUV.x*37.0+vUV.y*27.0+uTime*2.1)),14.0);
+        float edge=1.0-smoothstep(0.0,0.16,min(vUV.y,1.0-vUV.y));
+        base=mix(vec3(0.018,0.13,0.20),vec3(0.075,0.38,0.49),0.48+0.12*wave);
+        base+=vec3(0.18,0.24,0.23)*sparkle+vec3(0.30,0.42,0.36)*edge*0.42;
+        diffuse=max(diffuse,0.62);
       }
       vec3 lit=base*(0.46+0.66*diffuse);
       float fog=clamp((vDistance-35.0)/100.0,0.0,0.78);
@@ -211,9 +219,70 @@ void makeGroundTexture(){
 void loadWorldModels(){
     for(int i=0;i<M_COUNT;i++){
         pw::releaseModel(worldModels[i]);
+        if(!MODEL_PATHS[i])continue;
         if(!pw::loadModel(assetManager,MODEL_PATHS[i],worldModels[i]))
             LOGE("Environment model unavailable: %s",MODEL_PATHS[i]);
     }
+}
+void addCastleQuad(std::vector<V>&mesh,const V&a,const V&b,const V&c,const V&d,float r,float g,float bl){
+    const float ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z,vx=c.x-a.x,vy=c.y-a.y,vz=c.z-a.z;
+    float nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+    const float len=std::max(.0001f,std::sqrt(nx*nx+ny*ny+nz*nz));nx/=len;ny/=len;nz/=len;
+    V p[4]={a,b,c,d};for(auto&v:p){v.nx=nx;v.ny=ny;v.nz=nz;v.r=r;v.g=g;v.b=bl;}
+    tri(mesh,p[0],p[1],p[2]);tri(mesh,p[0],p[2],p[3]);
+}
+void addCastleBox(std::vector<V>&m,float x0,float y0,float z0,float x1,float y1,float z1,float r,float g,float b){
+    V p000{x0,y0,z0,0,1,0,r,g,b,0,0},p100{x1,y0,z0,0,1,0,r,g,b,0,0};
+    V p110{x1,y1,z0,0,1,0,r,g,b,0,0},p010{x0,y1,z0,0,1,0,r,g,b,0,0};
+    V p001{x0,y0,z1,0,1,0,r,g,b,0,0},p101{x1,y0,z1,0,1,0,r,g,b,0,0};
+    V p111{x1,y1,z1,0,1,0,r,g,b,0,0},p011{x0,y1,z1,0,1,0,r,g,b,0,0};
+    addCastleQuad(m,p000,p100,p110,p010,r,g,b);addCastleQuad(m,p101,p001,p011,p111,r,g,b);
+    addCastleQuad(m,p001,p000,p010,p011,r,g,b);addCastleQuad(m,p100,p101,p111,p110,r,g,b);
+    addCastleQuad(m,p010,p110,p111,p011,r,g,b);addCastleQuad(m,p001,p101,p100,p000,r,g,b);
+}
+void addCastleCylinder(std::vector<V>&m,float cx,float cz,float radius,float y0,float y1,int sides,float r,float g,float b){
+    for(int i=0;i<sides;i++){
+        const float a=i*2.f*PI/sides,beta=(i+1)*2.f*PI/sides;
+        V p0{cx+std::cos(a)*radius,y0,cz+std::sin(a)*radius,0,1,0,r,g,b,0,0};
+        V p1{cx+std::cos(beta)*radius,y0,cz+std::sin(beta)*radius,0,1,0,r,g,b,0,0};
+        V p2{p1.x,y1,p1.z,0,1,0,r,g,b,0,0},p3{p0.x,y1,p0.z,0,1,0,r,g,b,0,0};
+        addCastleQuad(m,p0,p1,p2,p3,r,g,b);V top{cx,y1,cz,0,1,0,r,g,b,0,0};tri(m,top,p3,p2);
+    }
+}
+void addCastleCone(std::vector<V>&m,float cx,float cz,float radius,float y0,float y1,int sides,float r,float g,float b){
+    for(int i=0;i<sides;i++){
+        const float a=i*2.f*PI/sides,beta=(i+1)*2.f*PI/sides;
+        V p0{cx+std::cos(a)*radius,y0,cz+std::sin(a)*radius,0,1,0,r,g,b,0,0};
+        V p1{cx+std::cos(beta)*radius,y0,cz+std::sin(beta)*radius,0,1,0,r,g,b,0,0};
+        V tip{cx,y1,cz,0,1,0,r,g,b,0,0};
+        const float ux=p1.x-p0.x,uy=p1.y-p0.y,uz=p1.z-p0.z,vx=tip.x-p0.x,vy=tip.y-p0.y,vz=tip.z-p0.z;
+        float nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;float q=std::max(.0001f,std::sqrt(nx*nx+ny*ny+nz*nz));
+        p0.nx=p1.nx=tip.nx=nx/q;p0.ny=p1.ny=tip.ny=ny/q;p0.nz=p1.nz=tip.nz=nz/q;tri(m,p0,p1,tip);
+    }
+}
+void createKingdomCastle(){
+    pw::releaseModel(worldModels[M_CASTLE]);std::vector<V> mesh;
+    const float sr=.60f,sg=.56f,sb=.47f;
+    addCastleBox(mesh,-12.f,-.15f,-10.f,12.f,.55f,10.f,.48f,.43f,.34f);
+    addCastleBox(mesh,-11.2f,.55f,-9.f,-9.9f,5.4f,9.f,sr,sg,sb);addCastleBox(mesh,9.9f,.55f,-9.f,11.2f,5.4f,9.f,sr,sg,sb);
+    addCastleBox(mesh,-11.2f,.55f,7.8f,11.2f,5.4f,9.f,sr,sg,sb);addCastleBox(mesh,-9.9f,.55f,-10.f,-3.f,5.4f,-8.8f,sr,sg,sb);
+    addCastleBox(mesh,3.f,.55f,-10.f,9.9f,5.4f,-8.8f,sr,sg,sb);addCastleBox(mesh,-3.f,4.3f,-10.f,3.f,5.7f,-8.7f,.66f,.61f,.51f);
+    addCastleBox(mesh,-2.65f,.55f,-9.05f,2.65f,4.25f,-8.82f,.30f,.18f,.12f);
+    addCastleBox(mesh,-4.1f,.55f,-3.6f,4.1f,9.2f,4.2f,.66f,.61f,.52f);addCastleBox(mesh,-4.5f,8.9f,-4.f,4.5f,9.5f,4.6f,.49f,.45f,.38f);
+    for(int x=-3;x<=3;x+=2){addCastleBox(mesh,x-.42f,9.5f,-4.f,x+.42f,10.35f,-3.2f,.67f,.62f,.52f);addCastleBox(mesh,x-.42f,9.5f,3.8f,x+.42f,10.35f,4.6f,.67f,.62f,.52f);}
+    const float tx[4]={-10.5f,10.5f,-10.5f,10.5f},tz[4]={-8.5f,-8.5f,8.5f,8.5f};
+    for(int i=0;i<4;i++){
+        addCastleCylinder(mesh,tx[i],tz[i],2.15f,.45f,7.4f,12,.64f,.60f,.51f);addCastleCylinder(mesh,tx[i],tz[i],2.35f,7.f,7.6f,12,.43f,.39f,.33f);
+        addCastleCone(mesh,tx[i],tz[i],2.1f,7.55f,11.f,12,.48f,.22f,.14f);addCastleCylinder(mesh,tx[i],tz[i],.09f,10.9f,13.f,6,.72f,.64f,.43f);
+        V f0{tx[i],12.7f,tz[i],0,0,1,.70f,.16f,.13f,0,0},f1{tx[i]+1.7f,12.3f,tz[i],0,0,1,.78f,.22f,.16f,0,0},f2{tx[i],11.35f,tz[i],0,0,1,.60f,.12f,.10f,0,0};tri(mesh,f0,f1,f2);
+    }
+    for(int x=-8;x<=8;x+=3)addCastleBox(mesh,x-.45f,5.35f,8.f,x+.45f,6.25f,8.9f,.69f,.64f,.54f);
+    for(int z=-6;z<=6;z+=3){addCastleBox(mesh,-11.1f,5.35f,z-.45f,-10.2f,6.25f,z+.45f,.69f,.64f,.54f);addCastleBox(mesh,10.2f,5.35f,z-.45f,11.1f,6.25f,z+.45f,.69f,.64f,.54f);}
+    addCastleCylinder(mesh,-3.4f,-8.f,.08f,.55f,7.f,6,.27f,.24f,.19f);addCastleBox(mesh,-3.35f,5.8f,-8.05f,-1.9f,5.15f,-7.98f,.72f,.16f,.12f);
+    addCastleCylinder(mesh,3.4f,-8.f,.08f,.55f,7.f,6,.27f,.24f,.19f);addCastleBox(mesh,1.9f,5.8f,-8.05f,3.35f,5.15f,-7.98f,.72f,.16f,.12f);
+    addCastleBox(mesh,-3.6f,2.f,-8.25f,-3.25f,3.1f,-7.9f,.92f,.55f,.19f);addCastleBox(mesh,3.25f,2.f,-8.25f,3.6f,3.1f,-7.9f,.92f,.55f,.19f);
+    pw::ModelPart part{};part.count=(GLsizei)mesh.size();glGenBuffers(1,&part.buffer);glBindBuffer(GL_ARRAY_BUFFER,part.buffer);
+    glBufferData(GL_ARRAY_BUFFER,mesh.size()*sizeof(V),mesh.data(),GL_STATIC_DRAW);worldModels[M_CASTLE].parts.push_back(part);worldModels[M_CASTLE].loaded=true;
 }
 bool inRiver(float x,float z){return std::fabs(x-riverCenter(z))<1.65f;}
 bool blockedByWorld(float x,float z){
@@ -305,12 +374,12 @@ void buildChunk(Chunk&c,int detail){
         if(std::fabs(x-riverCenter(z))>5.f)
             addProp(c,M_BUSH,x,z,(h%628)/100.f,.58f,.06f,.58f);
     }
-    for(int k=0;k<1;k++){
+    for(int k=0;k<3;k++){
         const uint32_t h=hash2(c.x*19+k*5,c.z*31+k*3);
         const float x=x0+2.f+((h&65535)/65535.f)*28.f;
         const float z=z0+2.f+(((h>>8)&65535)/65535.f)*28.f;
         if(std::fabs(x-riverCenter(z))>2.8f&&std::fabs(x-std::sin(z*.035f)*3.f)>2.3f)
-            addProp(c,M_GRASS,x,z,(h%628)/100.f,.48f,.10f,0.f);
+            addProp(c,M_GRASS,x,z,(h%628)/100.f,.34f+((h>>20)&63)/180.f,.08f,0.f);
     }
     for(int k=0;k<1;k++){
         const float z=z0+15.f;
@@ -319,8 +388,9 @@ void buildChunk(Chunk&c,int detail){
 
     // A compact starter village and a crossing, streamed with its owning chunks.
     if(c.x==0&&c.z==0){
-        addProp(c,M_HOUSE,23.f,17.f,.12f,.92f,1.20f,2.8f);
-        addProp(c,M_BARN,23.f,27.f,PI*.5f,.78f,1.02f,3.1f);
+        addProp(c,M_CASTLE,21.5f,20.f,0.f,.66f,.10f,12.0f);
+        addProp(c,M_HOUSE,23.f,29.f,.12f,.72f,1.05f,2.6f);
+        addProp(c,M_BARN,9.f,25.f,PI*.5f,.62f,.86f,2.7f);
         addProp(c,M_CABIN,23.f,3.5f,.18f,.82f,-.05f,2.7f);
         addProp(c,M_FARM_GATE,18.f,9.f,PI*.5f,.62f,.19f,1.55f);
         addProp(c,M_BRIDGE,riverCenter(11.f),11.f,PI*.5f,.27f,1.48f,0.f);
@@ -388,13 +458,38 @@ void lookAt(float*m,float ex,float ey,float ez,float cx,float cy,float cz){
 }
 void makeModelMatrix(float*m,float x,float y,float z,float rot,float scale){
     const float c=std::cos(rot)*scale,s=std::sin(rot)*scale;
-    const float v[16]={c,0,-s,0,0,scale,0,0,s,0,c,0,x,y,z,1};
-    std::copy(v,v+16,m);
+    const float v[16]={c,0,-s,0,0,scale,0,0,s,0,c,0,x,y,z,1};std::copy(v,v+16,m);
+}
+void makeCharacterModelMatrix(float*m,float x,float y,float z,float yawAngle,float rollAngle,float scale){
+    const float c=std::cos(yawAngle),s=std::sin(yawAngle),cr=std::cos(rollAngle),sr=std::sin(rollAngle),pivot=.82f*scale;
+    const float v[16]={c*cr*scale,sr*scale,s*cr*scale,0,-c*sr*scale,cr*scale,-s*sr*scale,0,-s*scale,0,c*scale,0,x+c*sr*pivot,y+pivot-cr*pivot,z+s*sr*pivot,1};std::copy(v,v+16,m);
+}
+void applyBoneDelta(pw::CharacterAsset&character,const char*name,float ax,float ay,float az,float angle){
+    const float length=std::max(.0001f,std::sqrt(ax*ax+ay*ay+az*az));ax/=length;ay/=length;az/=length;
+    const float half=angle*.5f,sn=std::sin(half),qx=ax*sn,qy=ay*sn,qz=az*sn,qw=std::cos(half);
+    for(auto&node:character.nodes)if(node.name==name){
+        const float x=node.rotation[0],y=node.rotation[1],z=node.rotation[2],w=node.rotation[3];
+        node.rotation[0]=w*qx+x*qw+y*qz-z*qy;node.rotation[1]=w*qy-x*qz+y*qw+z*qx;
+        node.rotation[2]=w*qz+x*qy-y*qx+z*qw;node.rotation[3]=w*qw-x*qx-y*qy-z*qz;break;
+    }
+}
+void applyProceduralActionPose(pw::CharacterAsset&character,int action,float time,float duration){
+    const float p=std::clamp(time/std::max(.01f,duration),0.f,1.f),envelope=std::sin(p*PI);
+    if(action==ACTION_JUMP){
+        applyBoneDelta(character,"upperleg.l",1,0,0,.48f*envelope);applyBoneDelta(character,"upperleg.r",1,0,0,.48f*envelope);
+        applyBoneDelta(character,"upperarm.l",1,0,0,-.62f*envelope);applyBoneDelta(character,"upperarm.r",1,0,0,-.62f*envelope);
+        applyBoneDelta(character,"spine",1,0,0,-.13f*envelope);
+    }else if(action==ACTION_ROLL){
+        const float tuck=std::sin(std::min(1.f,p*2.2f)*PI*.5f);
+        applyBoneDelta(character,"upperarm.l",0,0,1,-.72f*tuck);applyBoneDelta(character,"upperarm.r",0,0,1,.72f*tuck);
+        applyBoneDelta(character,"upperleg.l",1,0,0,.58f*tuck);applyBoneDelta(character,"upperleg.r",1,0,0,.58f*tuck);
+        applyBoneDelta(character,"spine",1,0,0,.20f*tuck);
+    }
 }
 void drawAsset(const Prop&p,const float*vp,float eyeX,float eyeY,float eyeZ){
     if(p.model<0||p.model>=M_COUNT)return;
     const float dx=p.x-eyeX,dy=terrainHeight(p.x,p.z)-eyeY,dz=p.z-eyeZ;
-    const float drawRadius=highQuality?68.f:58.f;
+    const float drawRadius=highQuality?82.f:72.f;
     if(dx*dx+dy*dy+dz*dz>drawRadius*drawRadius)return;
     float model[16],mvp[16];
     makeModelMatrix(model,p.x,terrainHeight(p.x,p.z)+p.yOffset,p.z,p.rotation,p.scale);
@@ -439,8 +534,13 @@ void simulate(float dt){
     const bool hasInput=inputLength>.035f;
     const bool inWater=inRiver(playerX,playerZ);
     const float topSpeed=(sprintNow?4.25f:2.75f)*(inWater?.62f:1.f);
-    const float targetX=(std::sin(yaw)*stickForward+std::cos(yaw)*stickX)*topSpeed*inputLength;
-    const float targetZ=(-std::cos(yaw)*stickForward+std::sin(yaw)*stickX)*topSpeed*inputLength;
+    float targetX=(std::sin(yaw)*stickForward+std::cos(yaw)*stickX)*topSpeed*inputLength;
+    float targetZ=(-std::cos(yaw)*stickForward+std::sin(yaw)*stickX)*topSpeed*inputLength;
+    if(playerAction==ACTION_ROLL){
+        const float progress=std::clamp(playerActionTime/.68f,0.f,1.f);
+        const float rollSpeed=5.0f*(progress<.55f?1.f:(1.f-progress)/.45f);
+        targetX=std::sin(rollFacingYaw)*rollSpeed;targetZ=-std::cos(rollFacingYaw)*rollSpeed;
+    }
     const float acceleration=hasInput?(inWater?7.5f:14.f):(inWater?8.f:12.f);
     const float maxDelta=acceleration*dt;
     velocityX+=std::clamp(targetX-velocityX,-maxDelta,maxDelta);
@@ -449,19 +549,27 @@ void simulate(float dt){
     movePlayer(velocityX*dt,velocityZ*dt);
     const float speed=std::sqrt(velocityX*velocityX+velocityZ*velocityZ);
     if(!hasInput&&speed<.055f){velocityX=0.f;velocityZ=0.f;}
-    if(speed>.18f){
+    if(playerAction!=ACTION_ROLL&&inputLength>.06f){
+        const float desired=std::atan2(targetX,-targetZ);
+        const float angleDelta=std::atan2(std::sin(desired-playerFacingYaw),std::cos(desired-playerFacingYaw));
+        playerFacingYaw+=angleDelta*std::min(1.f,dt*16.f);
+    }else if(playerAction!=ACTION_ROLL&&speed>.18f){
         const float desired=std::atan2(velocityX,-velocityZ);
         const float angleDelta=std::atan2(std::sin(desired-playerFacingYaw),std::cos(desired-playerFacingYaw));
-        playerFacingYaw+=angleDelta*std::min(1.f,dt*11.f);
+        playerFacingYaw+=angleDelta*std::min(1.f,dt*14.f);
     }
     if(jumpY>0.f||jumpVelocity>0.f){
         jumpY+=jumpVelocity*dt;jumpVelocity-=13.5f*dt;
         if(jumpY<=0.f){jumpY=0.f;jumpVelocity=0.f;}
     }
+    if(playerAction!=ACTION_NONE){
+        playerActionTime+=dt;
+        const bool finished=(playerAction==ACTION_JUMP&&playerActionTime>.18f&&jumpY<=0.f&&jumpVelocity<=0.f)
+            ||(playerAction!=ACTION_JUMP&&playerActionTime>=playerActionDuration);
+        if(finished){playerAction=ACTION_NONE;playerActionTime=0.f;playerActionDuration=0.f;activeAttackClip=-1;}
+    }
     const float animationRate=speed>3.15f?1.12f:(speed>.16f?.78f:.55f);
-    animationTime+=dt*(2.f+speed*2.2f);
-    characterTime+=dt*animationRate;
-    worldTime+=dt;
+    animationTime+=dt*(2.f+speed*2.2f);characterTime+=dt*animationRate;worldTime+=dt;
 }
 }
 
@@ -474,9 +582,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeInit
         std::lock_guard<std::mutex> lock(inputMutex);
         moveStickX=moveStickY=lookPendingX=lookPendingY=0.f;
         sprintRequested=false;qualityRequestPending=false;
-        jumpRequestPending=false;resetRequestPending=false;
+        jumpRequestPending=false;resetRequestPending=false;attackRequestPending=false;rollRequestPending=false;
     }
     velocityX=velocityZ=jumpY=jumpVelocity=0.f;
+    playerAction=ACTION_NONE;playerActionTime=playerActionDuration=0.f;activeAttackClip=-1;attackVariant=0;
     playerX=playerZ=yaw=playerFacingYaw=0.f;
     characterTime=0.f;previousLocomotionClip=-1;
     assetManager=AAssetManager_fromJava(env,javaAssets);
@@ -484,7 +593,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeInit
     if(!makeProgram()){LOGE("Could not initialize GLES renderer");return;}
     for(auto&model:worldModels)pw::releaseModel(model);
     pw::releaseCharacter(playerCharacter);
-    loadWorldModels();
+    loadWorldModels();createKingdomCastle();
     const bool characterLoaded=pw::loadCharacter(assetManager,"models/player_hero.glb",playerCharacter);
     if(!characterLoaded)buildFallbackPlayer();
     if(boneBuffer)glDeleteBuffers(1,&boneBuffer);
@@ -507,6 +616,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeTouc
         lookPendingY=std::clamp(lookPendingY+dy,-2.f,2.f);
     }else if(action==3){
         jumpRequestPending=true;
+    }else if(action==10){
+        attackRequestPending=true;
+    }else if(action==11){
+        rollRequestPending=true;
     }else if(action==4){
         moveStickX=std::clamp(dx,-1.f,1.f);
         moveStickY=std::clamp(dy,-1.f,1.f);
@@ -528,11 +641,12 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeTouc
 extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRender(JNIEnv*,jclass,jfloat deltaSeconds){
     if(!program)return;
     float lookX=0.f,lookY=0.f;
-    bool doJump=false,doReset=false,doQuality=false,requestedQuality=false;
+    bool doJump=false,doAttack=false,doRoll=false,doReset=false,doQuality=false,requestedQuality=false;
     {
         std::lock_guard<std::mutex> lock(inputMutex);
         lookX=lookPendingX;lookY=lookPendingY;lookPendingX=lookPendingY=0.f;
         doJump=jumpRequestPending;jumpRequestPending=false;
+        doAttack=attackRequestPending;attackRequestPending=false;doRoll=rollRequestPending;rollRequestPending=false;
         doReset=resetRequestPending;resetRequestPending=false;
         doQuality=qualityRequestPending;qualityRequestPending=false;
         requestedQuality=qualityRequested;
@@ -545,7 +659,15 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRend
         playerX=0.f;playerZ=0.f;yaw=0.f;playerFacingYaw=0.f;
         velocityX=velocityZ=0.f;jumpY=jumpVelocity=0.f;
     }
-    if(doJump&&jumpY<=0.f&&jumpVelocity<=0.f)jumpVelocity=5.3f;
+    if(doJump&&jumpY<=0.f&&jumpVelocity<=0.f&&playerAction!=ACTION_ROLL){
+        jumpVelocity=5.3f;playerAction=ACTION_JUMP;playerActionTime=0.f;playerActionDuration=.82f;activeAttackClip=-1;
+    }
+    if(doAttack&&jumpY<=.02f&&playerAction!=ACTION_ROLL){
+        const int selected=(attackVariant++%2==0)?playerCharacter.attackChopClip:playerCharacter.attackSliceClip;
+        if(selected>=0){playerAction=ACTION_ATTACK;activeAttackClip=selected;playerActionTime=0.f;
+            playerActionDuration=std::max(.45f,playerCharacter.clips[(size_t)selected].duration);}
+    }
+    if(doRoll&&jumpY<=.02f){playerAction=ACTION_ROLL;playerActionTime=0.f;playerActionDuration=.68f;rollFacingYaw=playerFacingYaw;velocityX=velocityZ=0.f;activeAttackClip=-1;}
     if(doQuality&&requestedQuality!=highQuality){
         highQuality=requestedQuality;
         for(auto&chunk:chunks)releaseChunk(chunk);
@@ -555,7 +677,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRend
     const float ground=terrainHeight(playerX,playerZ);
     const float bob=std::min(.045f,std::sqrt(velocityX*velocityX+velocityZ*velocityZ)*.012f)
                    *std::fabs(std::sin(animationTime*5.f));
-    const float distance=8.2f;
+    const float distance=7.8f;
     const float ex=playerX-std::sin(yaw)*distance,ey=ground+2.0f+cameraPitch*5.0f,ez=playerZ+std::cos(yaw)*distance;
     float view[16],proj[16],vp[16];lookAt(view,ex,ey,ez,playerX,ground+1.15f+jumpY,playerZ);
     perspective(proj,.94f,(float)viewW/(float)viewH,.1f,160.f);multiply(vp,proj,view);
@@ -577,15 +699,18 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRend
     for(const auto&c:chunks)for(const auto&p:c.props)drawAsset(p,vp,ex,ey,ez);
 
     float actorModel[16];
-    makeModelMatrix(actorModel,playerX,ground+jumpY+bob,playerZ,playerFacingYaw+PI,1.f);
     const float playerSpeed=std::sqrt(velocityX*velocityX+velocityZ*velocityZ);
+    const float rollProgress=(playerAction==ACTION_ROLL)?std::clamp(playerActionTime/std::max(.01f,playerActionDuration),0.f,1.f):0.f;
+    const float rollAngle=(playerAction==ACTION_ROLL)?rollProgress*2.f*PI:0.f;
+    makeCharacterModelMatrix(actorModel,playerX,ground+jumpY+bob,playerZ,playerFacingYaw+PI,rollAngle,.84f);
     int locomotion=playerCharacter.idleClip;
-    if((playerSpeed>3.05f||(sprintActiveFrame&&playerSpeed>2.2f))&&playerCharacter.runClip>=0)
-        locomotion=playerCharacter.runClip;
+    if((playerSpeed>3.05f||(sprintActiveFrame&&playerSpeed>2.2f))&&playerCharacter.runClip>=0)locomotion=playerCharacter.runClip;
     else if(playerSpeed>.16f&&playerCharacter.walkClip>=0)locomotion=playerCharacter.walkClip;
-    if(locomotion!=previousLocomotionClip){characterTime=0.f;previousLocomotionClip=locomotion;}
+    const int selectedClip=(playerAction==ACTION_ATTACK&&activeAttackClip>=0)?activeAttackClip:locomotion;
+    if(selectedClip!=previousLocomotionClip){characterTime=0.f;previousLocomotionClip=selectedClip;}
     if(playerCharacter.loaded){
-        pw::updateCharacter(playerCharacter,locomotion,characterTime);
+        pw::updateCharacter(playerCharacter,selectedClip,(playerAction==ACTION_ATTACK)?playerActionTime:characterTime);
+        if(playerAction==ACTION_JUMP||playerAction==ACTION_ROLL)applyProceduralActionPose(playerCharacter,playerAction,playerActionTime,playerActionDuration);
         float palette[64*16];
         for(const auto&part:playerCharacter.parts){
             if(part.nodeIndex<0||part.nodeIndex>=(int)playerCharacter.nodes.size())continue;

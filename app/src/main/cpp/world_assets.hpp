@@ -28,6 +28,7 @@ struct CharacterPart {
     int skinIndex=-1;
 };
 struct CharacterNode {
+    std::string name;
     int parent=-1;
     float baseTranslation[3]{0.f,0.f,0.f};
     float baseRotation[4]{0.f,0.f,0.f,1.f};
@@ -63,6 +64,8 @@ struct CharacterAsset {
     int idleClip=-1;
     int walkClip=-1;
     int runClip=-1;
+    int attackChopClip=-1;
+    int attackSliceClip=-1;
 };
 
 bool loadModel(AAssetManager* manager,const char* path,ModelAsset& out);

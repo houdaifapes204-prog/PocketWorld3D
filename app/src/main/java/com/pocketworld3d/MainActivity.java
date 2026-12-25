@@ -67,7 +67,7 @@ public final class MainActivity extends Activity {
         root.addView(gameControls, new FrameLayout.LayoutParams(-1, -1));
 
         TextView logo = new TextView(this);
-        logo.setText("RIVERBOUND   /   GREENHAVEN");
+        logo.setText("RIVERBOUND   /   GREENHAVEN KINGDOM");
         logo.setTextColor(0xFFF2F4E9);
         logo.setTextSize(11);
         logo.setLetterSpacing(.14f);
@@ -78,7 +78,7 @@ public final class MainActivity extends Activity {
         gameControls.addView(logo, logoBox);
 
         TextView zone = new TextView(this);
-        zone.setText("THE RIVER VALLEY  •  DAY 01");
+        zone.setText("GREENHAVEN KINGDOM  •  CHAPTER I");
         zone.setTextColor(0xFFD5DFC8);
         zone.setTextSize(9);
         zone.setLetterSpacing(.10f);
@@ -99,7 +99,7 @@ public final class MainActivity extends Activity {
         gameControls.addView(joystick, stickBox);
 
         TextView cameraHint = new TextView(this);
-        cameraHint.setText("اسحب يمين الشاشة لتحريك الكاميرا");
+        cameraHint.setText("حرّك العصا لتوجيه البطل واسحب يميناً لتدوير الكاميرا");
         cameraHint.setTextColor(0xDDEAF1E5);
         cameraHint.setTextSize(10);
         cameraHint.setShadowLayer(4f, 0f, 1f, Color.BLACK);
@@ -110,13 +110,13 @@ public final class MainActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(Gravity.CENTER_VERTICAL);
-        FrameLayout.LayoutParams actionsBox = new FrameLayout.LayoutParams(-2, dp(72), Gravity.BOTTOM | Gravity.END);
+        FrameLayout.LayoutParams actionsBox = new FrameLayout.LayoutParams(-2, dp(58), Gravity.BOTTOM | Gravity.END);
         actionsBox.setMargins(0, 0, dp(12), dp(10));
         gameControls.addView(actions, actionsBox);
 
-        TextView sprint = actionButton("ركض", 56, 0xB5274938);
-        LinearLayout.LayoutParams sprintBox = new LinearLayout.LayoutParams(dp(56), dp(56));
-        sprintBox.setMargins(0, 0, dp(8), 0);
+        TextView sprint = actionButton("ركض", 46, 0xB5274938);
+        LinearLayout.LayoutParams sprintBox = new LinearLayout.LayoutParams(dp(46), dp(46));
+        sprintBox.setMargins(0, 0, dp(5), 0);
         actions.addView(sprint, sprintBox);
         sprint.setOnTouchListener((v, event) -> {
             int action = event.getActionMasked();
@@ -133,10 +133,18 @@ public final class MainActivity extends Activity {
             return true;
         });
 
-        TextView jump = actionButton("قفز", 66, 0xD1C69A58);
-        LinearLayout.LayoutParams jumpBox = new LinearLayout.LayoutParams(dp(66), dp(66));
-        actions.addView(jump, jumpBox);
+        TextView jump = actionButton("قفز", 50, 0xD1C69A58);
+        LinearLayout.LayoutParams jumpBox = new LinearLayout.LayoutParams(dp(50), dp(50));
+        jumpBox.setMargins(0, 0, dp(5), 0);actions.addView(jump, jumpBox);
         jump.setOnClickListener(v -> nativeTouch(0f, 0f, 3));
+        TextView attack = actionButton("ضرب", 50, 0xC68B5037);
+        LinearLayout.LayoutParams attackBox = new LinearLayout.LayoutParams(dp(50), dp(50));
+        attackBox.setMargins(0, 0, dp(5), 0);actions.addView(attack, attackBox);
+        attack.setOnClickListener(v -> nativeTouch(0f, 0f, 10));
+        TextView roll = actionButton("تدحرج", 50, 0xC64A6750);
+        LinearLayout.LayoutParams rollBox = new LinearLayout.LayoutParams(dp(50), dp(50));
+        actions.addView(roll, rollBox);
+        roll.setOnClickListener(v -> nativeTouch(0f, 0f, 11));
 
         world.setOnTouchListener((view, event) -> {
             final int action = event.getActionMasked();

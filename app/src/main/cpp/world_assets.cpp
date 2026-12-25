@@ -247,6 +247,7 @@ bool loadCharacter(AAssetManager*manager,const char*path,CharacterAsset&out){
     out.nodes.resize(data->nodes_count);
     for(cgltf_size i=0;i<data->nodes_count;i++){
         const cgltf_node&src=data->nodes[i];CharacterNode&dst=out.nodes[i];
+        if(src.name)dst.name=src.name;
         dst.parent=src.parent?(int)(src.parent-data->nodes):-1;
         if(src.has_translation)std::copy(src.translation,src.translation+3,dst.baseTranslation);
         if(src.has_rotation)std::copy(src.rotation,src.rotation+4,dst.baseRotation);
@@ -346,7 +347,9 @@ bool loadCharacter(AAssetManager*manager,const char*path,CharacterAsset&out){
         const bool idle=(src.name&&std::strcmp(src.name,"Idle")==0);
         const bool walk=(src.name&&std::strcmp(src.name,"Walking_A")==0);
         const bool run=(src.name&&std::strcmp(src.name,"Running_A")==0);
-        if(!idle&&!walk&&!run)continue;
+        const bool attackChop=(src.name&&std::strcmp(src.name,"1H_Melee_Attack_Chop")==0);
+        const bool attackSlice=(src.name&&std::strcmp(src.name,"1H_Melee_Attack_Slice_Diagonal")==0);
+        if(!idle&&!walk&&!run&&!attackChop&&!attackSlice)continue;
         AnimationClip clip;clip.name=src.name?src.name:"";clip.duration=0.f;
         for(cgltf_size ci=0;ci<src.channels_count;ci++){
             const cgltf_animation_channel&channel=src.channels[ci];
@@ -374,6 +377,8 @@ bool loadCharacter(AAssetManager*manager,const char*path,CharacterAsset&out){
             if(idle&&(out.idleClip<0||clip.name.find("Idle_Neutral")!=std::string::npos))out.idleClip=index;
             if(walk)out.walkClip=index;
             if(run)out.runClip=index;
+            if(attackChop)out.attackChopClip=index;
+            if(attackSlice)out.attackSliceClip=index;
             out.clips.push_back(std::move(clip));
         }
     }
@@ -434,6 +439,7 @@ void releaseCharacter(CharacterAsset&character){
     for(GLuint texture:character.textures)if(texture)glDeleteTextures(1,&texture);
     character.parts.clear();character.nodes.clear();character.skins.clear();character.clips.clear();character.textures.clear();
     character.loaded=false;character.idleClip=character.walkClip=character.runClip=-1;
+    character.attackChopClip=character.attackSliceClip=-1;
 }
 
 }

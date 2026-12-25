@@ -8,14 +8,14 @@
 
 ## 2026-12-25 — Touch controller
 - Added true multi-touch pointer tracking: the left finger can move/strafe while a second right-side finger controls camera yaw/pitch.
-- Added jump input, horizontal inertia, friction, river movement drag and swept collision checks.
+- Added jump input, responsive camera-relative turning, horizontal inertia, river movement drag, swept collision, sword melee clips and dodge-roll pose.
 - Added a small movement bob and speed-based locomotion state selection.
 
 ## 2026-12-25 — Imported environment
 - Added CC0 GLB assets for pine/broadleaf trees, rocks, bushes, grass, reeds, a farmhouse, barn, wooden bridge, waterfall and pond.
 - Added cgltf and stb_image to parse GLB and load embedded base-colour images through Android AssetManager.
 - Replaced the tree/prop placeholder geometry with imported meshes where the asset loads successfully.
-- Added a terrain river bed, animated water ribbon and starter village placement.
+- Added a terrain river bed, animated water ribbon, village placement and a procedural low-poly kingdom keep with towers, flags and gate.
 - Reduced prop density and added distance culling for the low-end Android target.
 
 ## 2026-12-25 — Rigged player
@@ -31,7 +31,7 @@
 
 ## 2026-12-25 — RIVERBOUND controls and player revision
 - Renamed the in-game title to RIVERBOUND and designed a dedicated Arabic start/pause menu and HUD.
-- Added a drawn on-screen analogue joystick, right-side camera swipe, sprint and jump controls.
+- Added a drawn on-screen analogue joystick, right-side camera swipe, sprint, jump, sword attack and roll controls.
 - Changed movement to camera-relative acceleration/deceleration and smoothed actor facing; selected Idle/Walking_A/Running_A based on actual speed.
 - Replaced the casual placeholder character with an optimized KayKit Knight GLB (41 joints, embedded texture, locomotion clips) and selected helmet/cape/shield/sword attachments.
 - Touch input is queued from the UI thread and applied on the render thread, so quality changes and world buffer rebuilds no longer call OpenGL from the Activity thread.
