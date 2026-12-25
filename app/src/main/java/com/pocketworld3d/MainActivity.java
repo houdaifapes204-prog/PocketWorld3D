@@ -67,7 +67,7 @@ public final class MainActivity extends Activity {
         root.addView(gameControls, new FrameLayout.LayoutParams(-1, -1));
 
         TextView logo = new TextView(this);
-        logo.setText("RIVERBOUND   /   GREENHAVEN KINGDOM");
+        logo.setText("RIVERBOUND   /   WILD COAST");
         logo.setTextColor(0xFFF2F4E9);
         logo.setTextSize(11);
         logo.setLetterSpacing(.14f);
@@ -78,7 +78,7 @@ public final class MainActivity extends Activity {
         gameControls.addView(logo, logoBox);
 
         TextView zone = new TextView(this);
-        zone.setText("GREENHAVEN KINGDOM  •  CHAPTER I");
+        zone.setText("OPEN WILDERNESS  •  COASTLANDS");
         zone.setTextColor(0xFFD5DFC8);
         zone.setTextSize(9);
         zone.setLetterSpacing(.10f);
@@ -99,7 +99,7 @@ public final class MainActivity extends Activity {
         gameControls.addView(joystick, stickBox);
 
         TextView cameraHint = new TextView(this);
-        cameraHint.setText("حرّك العصا لتوجيه البطل واسحب يميناً لتدوير الكاميرا");
+        cameraHint.setText("العصا اليسرى للحركة • اسحب يمين الشاشة لتدوير الكاميرا");
         cameraHint.setTextColor(0xDDEAF1E5);
         cameraHint.setTextSize(10);
         cameraHint.setShadowLayer(4f, 0f, 1f, Color.BLACK);
@@ -137,34 +137,6 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams jumpBox = new LinearLayout.LayoutParams(dp(50), dp(50));
         jumpBox.setMargins(0, 0, dp(5), 0);actions.addView(jump, jumpBox);
         jump.setOnClickListener(v -> nativeTouch(0f, 0f, 3));
-        TextView attack = actionButton("ضرب", 50, 0xC68B5037);
-        LinearLayout.LayoutParams attackBox = new LinearLayout.LayoutParams(dp(50), dp(50));
-        attackBox.setMargins(0, 0, dp(5), 0);actions.addView(attack, attackBox);
-        attack.setOnClickListener(v -> nativeTouch(0f, 0f, 10));
-        TextView roll = actionButton("تدحرج", 50, 0xC64A6750);
-        LinearLayout.LayoutParams rollBox = new LinearLayout.LayoutParams(dp(50), dp(50));
-        actions.addView(roll, rollBox);
-        roll.setOnClickListener(v -> nativeTouch(0f, 0f, 11));
-
-        TextView guard = actionButton("صد", 46, 0xB5546477);
-        LinearLayout.LayoutParams guardBox = new LinearLayout.LayoutParams(dp(46), dp(46));
-        guardBox.setMargins(dp(4), 0, 0, 0);
-        actions.addView(guard, guardBox);
-        guard.setOnTouchListener((v, event) -> {
-            int action = event.getActionMasked();
-            if (action == MotionEvent.ACTION_DOWN) {
-                nativeTouch(0f, 0f, 12);
-                guard.setAlpha(.72f);
-                return true;
-            }
-            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                nativeTouch(0f, 0f, 13);
-                guard.setAlpha(1f);
-                return true;
-            }
-            return true;
-        });
-
         world.setOnTouchListener((view, event) -> {
             final int action = event.getActionMasked();
             final int index = event.getActionIndex();
@@ -316,7 +288,7 @@ public final class MainActivity extends Activity {
             } else {
                 new AlertDialog.Builder(this)
                     .setTitle("طريقة اللعب")
-                    .setMessage("• الجويستيك يسار الشاشة للحركة.\n• اسحب يمين الشاشة لتدوير الكاميرا.\n• زر ركض للسرعة، وزر قفز لتجاوز العوائق، واضغط مطولاً على (صد) لرفع الدرع.")
+                    .setMessage("• العصا اليسرى للحركة وتغيير الاتجاه.\n• اسحب يمين الشاشة لتحريك الكاميرا حول الشخصية.\n• اضغط مطولاً على زر الركض، واستعمل زر القفز لتجاوز التضاريس.")
                     .setPositiveButton("فهمت", (dialog, which) -> dialog.dismiss())
                     .show();
             }
