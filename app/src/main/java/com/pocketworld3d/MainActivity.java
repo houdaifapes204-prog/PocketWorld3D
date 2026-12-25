@@ -189,73 +189,86 @@ public final class MainActivity extends Activity {
 
         menuOverlay.removeAllViews();
         menuOverlay.setVisibility(View.VISIBLE);
-        GradientDrawable backdrop = new GradientDrawable(
+        menuOverlay.setBackground(new GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
             new int[]{0xF20B1714, 0xE21D332B, 0xF20D1916}
-        );
-        menuOverlay.setBackground(backdrop);
+        ));
 
         LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setGravity(Gravity.CENTER_HORIZONTAL);
-        panel.setPadding(dp(28), dp(26), dp(28), dp(24));
+        panel.setOrientation(LinearLayout.HORIZONTAL);
+        panel.setGravity(Gravity.CENTER_VERTICAL);
+        panel.setPadding(dp(14), dp(12), dp(14), dp(12));
         GradientDrawable panelBg = new GradientDrawable();
-        panelBg.setColor(0xE91A2A24);
-        panelBg.setCornerRadius(dp(22));
+        panelBg.setColor(0xED1A2A24);
+        panelBg.setCornerRadius(dp(18));
         panelBg.setStroke(dp(1), 0x667C9A79);
         panel.setBackground(panelBg);
-        panel.setElevation(dp(16));
-        FrameLayout.LayoutParams panelBox = new FrameLayout.LayoutParams(dp(326), -2, Gravity.CENTER);
-        panelBox.setMargins(dp(20), dp(20), dp(20), dp(20));
+        panel.setElevation(dp(14));
+
+        int screenWidthDp = (int)(getResources().getDisplayMetrics().widthPixels /
+            getResources().getDisplayMetrics().density);
+        int panelWidth = Math.min(dp(366), dp(Math.max(290, screenWidthDp - 24)));
+        int panelHeight = paused ? dp(166) : dp(150);
+        FrameLayout.LayoutParams panelBox = new FrameLayout.LayoutParams(panelWidth, panelHeight, Gravity.CENTER);
         menuOverlay.addView(panel, panelBox);
 
+        LinearLayout brand = new LinearLayout(this);
+        brand.setOrientation(LinearLayout.VERTICAL);
+        brand.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams brandBox = new LinearLayout.LayoutParams(0, -1, 1.02f);
+        panel.addView(brand, brandBox);
+
         TextView eyebrow = new TextView(this);
-        eyebrow.setText("AN OPEN WORLD ADVENTURE");
+        eyebrow.setText(paused ? "JOURNEY PAUSED" : "AN OPEN WORLD ADVENTURE");
         eyebrow.setTextColor(0xFFB9C89D);
-        eyebrow.setTextSize(9);
-        eyebrow.setLetterSpacing(.24f);
+        eyebrow.setTextSize(8);
+        eyebrow.setLetterSpacing(.16f);
         eyebrow.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        panel.addView(eyebrow, centeredWrap());
+        brand.addView(eyebrow, centeredWrap());
 
         TextView title = new TextView(this);
         title.setText("RIVERBOUND");
         title.setTextColor(0xFFF0EBD6);
-        title.setTextSize(37);
-        title.setLetterSpacing(.12f);
-        title.setGravity(Gravity.CENTER);
+        title.setTextSize(26);
+        title.setLetterSpacing(.06f);
+        title.setGravity(Gravity.START);
         title.setTypeface(Typeface.create("serif", Typeface.BOLD));
         LinearLayout.LayoutParams titleBox = centeredWrap();
-        titleBox.topMargin = dp(7);
-        panel.addView(title, titleBox);
+        titleBox.topMargin = dp(5);
+        brand.addView(title, titleBox);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("GREENHAVEN  •  THE FIRST JOURNEY");
+        subtitle.setText("GREENHAVEN  /  CHAPTER 01");
         subtitle.setTextColor(0xFFD4B77A);
-        subtitle.setTextSize(9);
-        subtitle.setLetterSpacing(.13f);
+        subtitle.setTextSize(8);
+        subtitle.setLetterSpacing(.08f);
         LinearLayout.LayoutParams subtitleBox = centeredWrap();
         subtitleBox.topMargin = dp(3);
-        panel.addView(subtitle, subtitleBox);
+        brand.addView(subtitle, subtitleBox);
+
+        TextView description = new TextView(this);
+        description.setText(paused ? "توقفت الرحلة مؤقتاً" : "حيث تبدأ الحكاية عند النهر");
+        description.setTextColor(0xFFE0E7D9);
+        description.setTextSize(11);
+        description.setMaxLines(2);
+        LinearLayout.LayoutParams descBox = centeredWrap();
+        descBox.topMargin = dp(9);
+        brand.addView(description, descBox);
 
         View divider = new View(this);
         divider.setBackgroundColor(0x557E9A76);
-        LinearLayout.LayoutParams dividerBox = new LinearLayout.LayoutParams(dp(190), dp(1));
-        dividerBox.topMargin = dp(18);
-        dividerBox.bottomMargin = dp(16);
+        LinearLayout.LayoutParams dividerBox = new LinearLayout.LayoutParams(dp(1), -1);
+        dividerBox.setMargins(dp(8), dp(4), dp(10), dp(4));
         panel.addView(divider, dividerBox);
 
-        TextView description = new TextView(this);
-        description.setText(paused ? "توقفت الرحلة مؤقتاً" : "عالم أخضر ينتظرك… ابدأ رحلتك على ضفاف النهر");
-        description.setTextColor(0xFFE0E7D9);
-        description.setTextSize(13);
-        description.setGravity(Gravity.CENTER);
-        description.setLineSpacing(dp(3), 1f);
-        LinearLayout.LayoutParams descBox = centeredWrap();
-        descBox.bottomMargin = dp(17);
-        panel.addView(description, descBox);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.VERTICAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams actionsBox = new LinearLayout.LayoutParams(0, -1, 1.12f);
+        panel.addView(actions, actionsBox);
 
         TextView primary = menuButton(paused ? "متابعة اللعب" : "ابدأ الرحلة", 0xFFB9C98E, 0xFF17231D);
-        panel.addView(primary, buttonBox());
+        actions.addView(primary, compactButtonBox(34));
         primary.setOnClickListener(v -> {
             gameStarted = true;
             menuOverlay.setVisibility(View.GONE);
@@ -264,9 +277,9 @@ public final class MainActivity extends Activity {
         });
 
         TextView secondary = menuButton(paused ? "إعادة من البداية" : "طريقة اللعب", 0xFF31473A, 0xFFF0EBD6);
-        LinearLayout.LayoutParams secondaryBox = buttonBox();
-        secondaryBox.topMargin = dp(9);
-        panel.addView(secondary, secondaryBox);
+        LinearLayout.LayoutParams secondaryBox = compactButtonBox(32);
+        secondaryBox.topMargin = dp(5);
+        actions.addView(secondary, secondaryBox);
         secondary.setOnClickListener(v -> {
             if (paused) {
                 nativeTouch(0f, 0f, 9);
@@ -275,41 +288,37 @@ public final class MainActivity extends Activity {
             } else {
                 new AlertDialog.Builder(this)
                     .setTitle("طريقة اللعب")
-                    .setMessage("• حرّك الجويستيك أسفل اليسار للمشي.\n• اسحب في الجهة اليمنى لتدوير الكاميرا والشخصية.\n• زر ركض يزيد السرعة.\n• زر قفز للقفز فوق العوائق.")
+                    .setMessage("• الجويستيك يسار الشاشة للحركة.\n• اسحب يمين الشاشة لتدوير الكاميرا.\n• زر ركض للسرعة، وزر قفز لتجاوز العوائق.")
                     .setPositiveButton("فهمت", (dialog, which) -> dialog.dismiss())
                     .show();
             }
         });
 
-        TextView quality = menuButton("جودة الرسومات: " + (highQuality ? "عالية" : "متوازنة"), 0x223C5545, 0xFFDDE7D8);
-        LinearLayout.LayoutParams qualityBox = buttonBox();
-        qualityBox.topMargin = dp(9);
-        panel.addView(quality, qualityBox);
+        TextView quality = menuButton("جودة الرسومات: " + (highQuality ? "عالية" : "متوازنة"),
+            0x223C5545, 0xFFDDE7D8);
+        LinearLayout.LayoutParams qualityBox = compactButtonBox(30);
+        qualityBox.topMargin = dp(5);
+        actions.addView(quality, qualityBox);
         quality.setOnClickListener(v -> {
             highQuality = !highQuality;
             nativeTouch(highQuality ? 1f : 0f, 0f, 8);
             quality.setText("جودة الرسومات: " + (highQuality ? "عالية" : "متوازنة"));
         });
 
-        TextView footer = new TextView(this);
-        footer.setText("BUILT FOR THE JOURNEY  •  v0.2");
-        footer.setTextColor(0xFF879A83);
-        footer.setTextSize(8);
-        footer.setLetterSpacing(.15f);
-        LinearLayout.LayoutParams footerBox = centeredWrap();
-        footerBox.topMargin = dp(16);
-        panel.addView(footer, footerBox);
-
         if (paused) {
             TextView back = menuButton("القائمة الرئيسية", 0x222F4034, 0xFFB9C9B7);
-            LinearLayout.LayoutParams backBox = buttonBox();
-            backBox.topMargin = dp(8);
-            panel.addView(back, backBox);
+            LinearLayout.LayoutParams backBox = compactButtonBox(28);
+            backBox.topMargin = dp(5);
+            actions.addView(back, backBox);
             back.setOnClickListener(v -> {
                 nativeTouch(0f, 0f, 9);
                 showMenu(false);
             });
         }
+    }
+
+    private LinearLayout.LayoutParams compactButtonBox(int height) {
+        return new LinearLayout.LayoutParams(-1, dp(height));
     }
 
     private LinearLayout.LayoutParams centeredWrap() {
