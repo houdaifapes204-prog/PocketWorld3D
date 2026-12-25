@@ -52,6 +52,7 @@ GLsizei playerCount=0;
 GLint mvpLoc=-1,modelLoc=-1,lightLoc=-1,eyeLoc=-1;
 GLint useTextureLoc=-1,waterLoc=-1,timeLoc=-1,albedoLoc=-1,skinnedLoc=-1;
 float characterTime=0.f;
+int previousLocomotionClip=-1;
 int viewW=1,viewH=1;
 float playerX=0.f,playerZ=0.f,yaw=0.f,playerFacingYaw=0.f,cameraPitch=.30f;
 float velocityX=0.f,velocityZ=0.f,jumpY=0.f,jumpVelocity=0.f,animationTime=0.f;
@@ -469,6 +470,15 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeInit
     if(program)glDeleteProgram(program);program=0;
     if(playerBuffer)glDeleteBuffers(1,&playerBuffer);playerBuffer=0;
     if(groundTexture)glDeleteTextures(1,&groundTexture);groundTexture=0;
+    {
+        std::lock_guard<std::mutex> lock(inputMutex);
+        moveStickX=moveStickY=lookPendingX=lookPendingY=0.f;
+        sprintRequested=false;qualityRequestPending=false;
+        jumpRequestPending=false;resetRequestPending=false;
+    }
+    velocityX=velocityZ=jumpY=jumpVelocity=0.f;
+    playerX=playerZ=yaw=playerFacingYaw=0.f;
+    characterTime=0.f;previousLocomotionClip=-1;
     assetManager=AAssetManager_fromJava(env,javaAssets);
     const char*version=(const char*)glGetString(GL_VERSION);LOGI("OpenGL device: %s",version?version:"unknown");
     if(!makeProgram()){LOGE("Could not initialize GLES renderer");return;}
@@ -573,6 +583,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRend
     if((playerSpeed>3.05f||(sprintActiveFrame&&playerSpeed>2.2f))&&playerCharacter.runClip>=0)
         locomotion=playerCharacter.runClip;
     else if(playerSpeed>.16f&&playerCharacter.walkClip>=0)locomotion=playerCharacter.walkClip;
+    if(locomotion!=previousLocomotionClip){characterTime=0.f;previousLocomotionClip=locomotion;}
     if(playerCharacter.loaded){
         pw::updateCharacter(playerCharacter,locomotion,characterTime);
         float palette[64*16];
