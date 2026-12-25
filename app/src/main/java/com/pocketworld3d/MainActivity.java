@@ -461,6 +461,7 @@ public final class MainActivity extends Activity {
             axisY = 0f;
             knobX = centerX;
             knobY = centerY;
+            activePointer = -1;
             nativeTouch(0f, 0f, 5);
             invalidate();
         }
