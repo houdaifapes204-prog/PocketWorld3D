@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <utility>
+#include <mutex>
 #include "world_assets.hpp"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "PocketWorld", __VA_ARGS__)
@@ -54,8 +55,11 @@ float characterTime=0.f;
 int viewW=1,viewH=1;
 float playerX=0.f,playerZ=0.f,yaw=0.f,playerFacingYaw=0.f,cameraPitch=.30f;
 float velocityX=0.f,velocityZ=0.f,jumpY=0.f,jumpVelocity=0.f,animationTime=0.f;
-float moveStickX=0.f,moveStickY=0.f;
-bool sprintActive=false,highQuality=false;
+std::mutex inputMutex;
+float moveStickX=0.f,moveStickY=0.f,lookPendingX=0.f,lookPendingY=0.f;
+bool sprintRequested=false,qualityRequestPending=false,qualityRequested=false;
+bool jumpRequestPending=false,resetRequestPending=false;
+bool highQuality=false,sprintActiveFrame=false;
 float worldTime=0.f;
 constexpr float PI=3.1415926535f,CHUNK_SIZE=32.f;
 
@@ -419,14 +423,21 @@ void movePlayer(float dx,float dz){
 }
 void simulate(float dt){
     dt=std::clamp(dt,0.f,.05f);
-    float stickX=std::clamp(moveStickX,-1.f,1.f);
-    float stickForward=std::clamp(-moveStickY,-1.f,1.f);
+    float rawStickX=0.f,rawStickY=0.f;
+    bool sprintNow=false;
+    {
+        std::lock_guard<std::mutex> lock(inputMutex);
+        rawStickX=moveStickX;rawStickY=moveStickY;sprintNow=sprintRequested;
+    }
+    float stickX=std::clamp(rawStickX,-1.f,1.f);
+    float stickForward=std::clamp(-rawStickY,-1.f,1.f);
     float inputLength=std::sqrt(stickX*stickX+stickForward*stickForward);
+    sprintActiveFrame=sprintNow;
     if(inputLength>1.f){stickX/=inputLength;stickForward/=inputLength;inputLength=1.f;}
 
     const bool hasInput=inputLength>.035f;
     const bool inWater=inRiver(playerX,playerZ);
-    const float topSpeed=(sprintActive?4.25f:2.75f)*(inWater?.62f:1.f);
+    const float topSpeed=(sprintNow?4.25f:2.75f)*(inWater?.62f:1.f);
     const float targetX=(std::sin(yaw)*stickForward+std::cos(yaw)*stickX)*topSpeed*inputLength;
     const float targetZ=(-std::cos(yaw)*stickForward+std::sin(yaw)*stickX)*topSpeed*inputLength;
     const float acceleration=hasInput?(inWater?7.5f:14.f):(inWater?8.f:12.f);
@@ -480,38 +491,56 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeResi
     viewW=std::max(1,(int)w);viewH=std::max(1,(int)h);glViewport(0,0,viewW,viewH);
 }
 extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeTouch(JNIEnv*,jclass,jfloat dx,jfloat dy,jint action){
+    std::lock_guard<std::mutex> lock(inputMutex);
     if(action==2){
-        yaw-=dx*5.2f;
-        cameraPitch=std::clamp(cameraPitch-dy*2.2f,-.06f,.78f);
-        if(std::sqrt(velocityX*velocityX+velocityZ*velocityZ)<.18f)
-            playerFacingYaw=yaw;
+        lookPendingX=std::clamp(lookPendingX+dx,-2.f,2.f);
+        lookPendingY=std::clamp(lookPendingY+dy,-2.f,2.f);
     }else if(action==3){
-        if(jumpY<=0.f&&jumpVelocity<=0.f)jumpVelocity=5.3f;
+        jumpRequestPending=true;
     }else if(action==4){
         moveStickX=std::clamp(dx,-1.f,1.f);
         moveStickY=std::clamp(dy,-1.f,1.f);
     }else if(action==5){
         moveStickX=0.f;moveStickY=0.f;
     }else if(action==6){
-        sprintActive=true;
+        sprintRequested=true;
     }else if(action==7){
-        sprintActive=false;
+        sprintRequested=false;
     }else if(action==8){
-        const bool requested=dx>.5f;
-        if(requested!=highQuality){
-            highQuality=requested;
-            for(auto&chunk:chunks)releaseChunk(chunk);
-            chunks.clear();
-            ensureChunks();
-        }
+        qualityRequested=dx>.5f;
+        qualityRequestPending=true;
     }else if(action==9){
-        playerX=0.f;playerZ=0.f;yaw=0.f;playerFacingYaw=0.f;
-        velocityX=velocityZ=0.f;moveStickX=moveStickY=0.f;
-        jumpY=jumpVelocity=0.f;sprintActive=false;
+        resetRequestPending=true;
+        moveStickX=moveStickY=0.f;
+        sprintRequested=false;
     }
 }
 extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRender(JNIEnv*,jclass,jfloat deltaSeconds){
     if(!program)return;
+    float lookX=0.f,lookY=0.f;
+    bool doJump=false,doReset=false,doQuality=false,requestedQuality=false;
+    {
+        std::lock_guard<std::mutex> lock(inputMutex);
+        lookX=lookPendingX;lookY=lookPendingY;lookPendingX=lookPendingY=0.f;
+        doJump=jumpRequestPending;jumpRequestPending=false;
+        doReset=resetRequestPending;resetRequestPending=false;
+        doQuality=qualityRequestPending;qualityRequestPending=false;
+        requestedQuality=qualityRequested;
+    }
+    yaw-=lookX*5.2f;
+    cameraPitch=std::clamp(cameraPitch-lookY*2.2f,-.06f,.78f);
+    if(std::sqrt(velocityX*velocityX+velocityZ*velocityZ)<.18f)
+        playerFacingYaw=yaw;
+    if(doReset){
+        playerX=0.f;playerZ=0.f;yaw=0.f;playerFacingYaw=0.f;
+        velocityX=velocityZ=0.f;jumpY=jumpVelocity=0.f;
+    }
+    if(doJump&&jumpY<=0.f&&jumpVelocity<=0.f)jumpVelocity=5.3f;
+    if(doQuality&&requestedQuality!=highQuality){
+        highQuality=requestedQuality;
+        for(auto&chunk:chunks)releaseChunk(chunk);
+        chunks.clear();
+    }
     simulate(deltaSeconds);ensureChunks();glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     const float ground=terrainHeight(playerX,playerZ);
     const float bob=std::min(.045f,std::sqrt(velocityX*velocityX+velocityZ*velocityZ)*.012f)
@@ -541,8 +570,9 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRend
     makeModelMatrix(actorModel,playerX,ground+jumpY+bob,playerZ,playerFacingYaw+PI,1.f);
     const float playerSpeed=std::sqrt(velocityX*velocityX+velocityZ*velocityZ);
     int locomotion=playerCharacter.idleClip;
-    if(playerSpeed>2.0f&&playerCharacter.runClip>=0)locomotion=playerCharacter.runClip;
-    else if(playerSpeed>.12f&&playerCharacter.walkClip>=0)locomotion=playerCharacter.walkClip;
+    if((playerSpeed>3.05f||(sprintActiveFrame&&playerSpeed>2.2f))&&playerCharacter.runClip>=0)
+        locomotion=playerCharacter.runClip;
+    else if(playerSpeed>.16f&&playerCharacter.walkClip>=0)locomotion=playerCharacter.walkClip;
     if(playerCharacter.loaded){
         pw::updateCharacter(playerCharacter,locomotion,characterTime);
         float palette[64*16];
