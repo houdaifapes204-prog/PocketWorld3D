@@ -226,6 +226,7 @@ bool makeProgram(){
           fragColor=vec4(mix(base*light,vec3(.49,.67,.76),fog),1.0);
         })";
         program=linkProgramFromSources(fallbackVS,fallbackFS,"RIVERBOUND fallback");
+        if(program){simpleRenderer=true;LOGI("Safe fallback renderer active (skeletal animation fallback)");}
     }
     // Emergency renderer: deliberately tiny shader for mobile drivers that reject
     // the full skinning shader and the first fallback. It still draws textured GLB
@@ -374,7 +375,7 @@ bool blockedByWorld(float x,float z){
     for(int gz0=cz-1;gz0<=cz+1;gz0++)for(int gx0=cx-1;gx0<=cx+1;gx0++){
         for(int gz=0;gz<4;gz++)for(int gx=0;gx<4;gx++){
             const int wx=gx0*4+gx,wz=gz0*4+gz;const uint32_t h=hash2(wx,wz);
-            if(h%100<46)continue;
+            if(h%100<39)continue;
             const float tx=gx0*CHUNK_SIZE+4.f+gx*7.7f+((h&255)/255.f-.5f)*2.2f;
             const float tz=gz0*CHUNK_SIZE+4.f+gz*7.7f+(((h>>8)&255)/255.f-.5f)*2.2f;
             if(std::fabs(tx-std::sin(tz*.035f)*3.f)<3.3f)continue;
@@ -432,7 +433,7 @@ void buildChunk(Chunk&c,int detail){
     // Imported CC0 vegetation: varied trees, stones and ground cover.
     for(int gz=0;gz<4;gz++)for(int gx=0;gx<4;gx++){
         const int wx=c.x*4+gx,wz=c.z*4+gz;const uint32_t h=hash2(wx,wz);
-        if(h%100<46)continue;
+        if(h%100<39)continue;
         const float x=x0+4.f+gx*7.7f+((h&255)/255.f-.5f)*2.2f;
         const float z=z0+4.f+gz*7.7f+(((h>>8)&255)/255.f-.5f)*2.2f;
         if(std::fabs(x-std::sin(z*.035f)*3.f)<3.3f||std::fabs(x-riverCenter(z))<3.5f)continue;
@@ -493,10 +494,11 @@ void buildChunk(Chunk&c,int detail){
         addProp(c,M_PINE_TALL,riverCenter(-22.f)+7.f,-22.f,1.1f,.78f,0.f,.55f);
         addProp(c,M_BUSH,riverCenter(-20.f)-4.f,-20.f,.2f,.72f,.04f,.42f);
     }
-    if(c.x==1&&c.z==-1){
+    if(c.x==0&&c.z==-1){
         addProp(c,M_POND,24.f,-18.f,.1f,.36f,0.f,0.f);
         addProp(c,M_CABIN,23.f,-27.f,-.25f,.70f,.02f,2.4f);
         addProp(c,M_FARM_GATE,15.f,-8.f,.35f,.56f,.12f,1.25f);
+        addProp(c,M_CASTLE,8.f,-30.f,-.12f,.34f,.08f,3.6f);
     }
     if(c.x==-1&&c.z==-1){
         addProp(c,M_WINDMILL,-23.f,-19.f,.12f,.78f,.16f,1.7f);
