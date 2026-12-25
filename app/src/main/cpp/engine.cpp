@@ -199,17 +199,13 @@ bool makeProgram(){
         precision highp float;
         layout(location=0) in vec3 aPos;layout(location=1) in vec3 aNormal;
         layout(location=2) in vec3 aColor;layout(location=3) in vec2 aUV;
-        layout(location=4) in uvec4 aJoints;layout(location=5) in vec4 aWeights;
-        layout(std140) uniform SkinPalette { mat4 uBones[64]; };
         uniform mat4 uMVP;uniform mat4 uModel;uniform vec3 uEye;
-        uniform int uSkinned;uniform int uWater;uniform float uTime;
+        uniform int uWater;uniform float uTime;
         out vec3 vColor;out vec3 vNormal;out float vDistance;out vec2 vUV;
         void main(){
-          mat4 skin=mat4(1.0);
-          if(uSkinned==1)skin=uBones[aJoints.x]*aWeights.x+uBones[aJoints.y]*aWeights.y+uBones[aJoints.z]*aWeights.z+uBones[aJoints.w]*aWeights.w;
           vec3 p=aPos;if(uWater==1)p.y+=sin(aPos.x*.62+uTime)*.025;
-          vec4 local=skin*vec4(p,1.0);vec4 world=uModel*local;
-          gl_Position=uMVP*local;vColor=aColor;vNormal=mat3(uModel*skin)*aNormal;vDistance=distance(world.xyz,uEye);vUV=aUV;
+          vec4 local=vec4(p,1.0);vec4 world=uModel*local;
+          gl_Position=uMVP*local;vColor=aColor;vNormal=mat3(uModel)*aNormal;vDistance=distance(world.xyz,uEye);vUV=aUV;
         })";
         const char*fallbackFS=R"(#version 300 es
         precision mediump float;
@@ -677,7 +673,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeTouc
     }
 }
 extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRender(JNIEnv*,jclass,jfloat deltaSeconds){
-    if(!program)return;
+    if(!program){glClearColor(.49f,.67f,.76f,1.f);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);return;}
     float lookX=0.f,lookY=0.f;
     bool doJump=false,doAttack=false,doRoll=false,doReset=false,doQuality=false,requestedQuality=false;
     {
