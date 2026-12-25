@@ -28,12 +28,8 @@ enum ModelId {
 const char* MODEL_PATHS[M_COUNT]={
     "models/pine_tree.glb","models/pine_tree_tall.glb","models/broadleaf_tree.glb",
     "models/rock.glb","models/rock_large.glb","models/bush_green.glb",
-    "models/grass_tuft_green.glb","models/reeds.glb","models/small_farmhouse.glb",
-    "models/barn.glb","models/wooden_bridge.glb","models/waterfall.glb",
-    "models/pond_with_pier.glb","models/country_cabin.glb","models/old_general_store.glb",
-    "models/farm_windmill.glb","models/farm_gate.glb","models/stone_arch_bridge.glb",nullptr,
-    "models/medieval_house.glb","models/medieval_inn.glb","models/bell_tower.glb",
-    "models/market_stand.glb","models/village_well.glb","models/wooden_cart.glb"
+    nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,
+    nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr
 };
 struct Prop {
     int model=0;
@@ -91,10 +87,10 @@ float baseTerrainHeight(float x,float z){
     const float rolling=.78f*std::sin(x*.052f)*std::cos(z*.047f)
         +.42f*std::sin((x+z)*.081f)+.22f*std::cos(z*.15f)
         +.16f*std::sin((x-z)*.21f);
-    const float peaks=23.f*mountainMass(x,z,-38.f,-34.f,22.f,20.f)
-        +21.f*mountainMass(x,z,37.f,-41.f,23.f,21.f)
-        +22.f*mountainMass(x,z,-40.f,39.f,22.f,22.f)
-        +24.f*mountainMass(x,z,39.f,39.f,24.f,22.f);
+    const float peaks=23.f*mountainMass(x,z,-25.f,-23.f,20.f,19.f)
+        +21.f*mountainMass(x,z,29.f,-25.f,21.f,19.f)
+        +22.f*mountainMass(x,z,-27.f,30.f,20.f,21.f)
+        +24.f*mountainMass(x,z,31.f,30.f,22.f,21.f);
     const float rugged=(std::sin(x*.31f+z*.17f)*std::cos(z*.28f-x*.13f)
         +.45f*std::sin((x+z)*.53f))*std::min(1.f,peaks*.10f);
     return rolling+peaks+rugged;
@@ -493,16 +489,19 @@ void createKingdomCastle(){
     pw::ModelPart part{};part.count=(GLsizei)mesh.size();glGenBuffers(1,&part.buffer);glBindBuffer(GL_ARRAY_BUFFER,part.buffer);
     glBufferData(GL_ARRAY_BUFFER,mesh.size()*sizeof(V),mesh.data(),GL_STATIC_DRAW);worldModels[M_CASTLE].parts.push_back(part);worldModels[M_CASTLE].loaded=true;
 }
-bool inRiver(float x,float z){return std::fabs(x-riverCenter(z))<1.65f;}
+bool inRiver(float,float){return false;}
 bool blockedByWorld(float x,float z){
     const int cx=(int)std::floor(x/CHUNK_SIZE),cz=(int)std::floor(z/CHUNK_SIZE);
     // Deterministic tree checks remain valid while a neighbouring chunk streams in.
     for(int gz0=cz-1;gz0<=cz+1;gz0++)for(int gx0=cx-1;gx0<=cx+1;gx0++){
         for(int gz=0;gz<4;gz++)for(int gx=0;gx<4;gx++){
             const int wx=gx0*4+gx,wz=gz0*4+gz;const uint32_t h=hash2(wx,wz);
-            if(h%100<39)continue;
+            if(h%100<30)continue;
             const float tx=gx0*CHUNK_SIZE+4.f+gx*7.7f+((h&255)/255.f-.5f)*2.2f;
             const float tz=gz0*CHUNK_SIZE+4.f+gz*7.7f+(((h>>8)&255)/255.f-.5f)*2.2f;
+            const float treeHeight=terrainHeight(tx,tz);
+            float treeNx,treeNy,treeNz;normalAt(tx,tz,treeNx,treeNy,treeNz);
+            if(treeNy<.72f||treeHeight>13.f||tx*tx+tz*tz>63.f*63.f)continue;
             const float dx=x-tx,dz=z-tz;
             if(dx*dx+dz*dz<.68f*.68f)return true;
         }
