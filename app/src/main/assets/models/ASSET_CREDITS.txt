@@ -17,3 +17,6 @@ Source: https://quaternius.com/packs/medievalvillage.html
 Imported GLB files: House_1, Inn, Bell_Tower, MarketStand_1, Well and Cart.
 License: CC0 1.0 Universal (public domain). The source pack lists CC0; only non-weapon building and village-prop models are included.
 Source mirror pinned to trebeljahr/quaternius-showcase commit e47a86cdc6a7c57ea8c8e515602953da2e24c50e.
+
+
+Current natural-world playtest player: "Casual Man" by vinish.dev (https://vinish.dev/free-3d-models/people), CC BY 4.0. The 17-bone humanoid GLB includes Idle, Walk and Run clips. The older KayKit character asset remains in the repository as an unused legacy asset; it is not deleted.
