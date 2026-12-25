@@ -1,27 +1,31 @@
-# PocketWorld3D
+# RIVERBOUND
 
-A mobile-first native 3D world prototype for Android. Built in C++ with OpenGL ES 3.0, Android AssetManager and a small Java host Activity; no Unity or heavyweight game engine.
+A mobile-first third-person adventure prototype for Android, built in C++ with OpenGL ES 3.0 and a lightweight Java host. The in-game title is **RIVERBOUND**; PocketWorld3D remains the repository name.
 
-## Current world
-- Streamed 3 x 3 chunks with terrain, a carved river, animated water surface and a small starter village.
-- Imported CC0 GLB environment models: three tree types, rocks, bushes, grass, reeds, farmhouse, barn, country cabin, general store, windmill, farm gate, wooden bridge, stone arch bridge, waterfall and pond.
-- Embedded base-colour textures and vertex colours are loaded from GLB assets. Terrain also uses a small generated tiling texture.
-- Distance culling and reduced prop density keep the scene bounded for mobile hardware.
+## World
+- Streamed 3 x 3 chunk world with terrain, river channel, animated water, village buildings, bridges, a waterfall and pond.
+- Imported CC0 GLB environment: trees, rocks, bushes, grass, reeds, farmhouse, barn, cabin, store, windmill, farm gate and bridges.
+- Embedded base-colour textures and vertex colours; bounded distance culling and chunk release.
 
 ## Player and controls
-- Textured rigged male character loaded from a compact GLB.
-- GPU skinning with a 64-matrix uniform-buffer palette; the runtime selects only Idle, Walk and Run locomotion clips.
-- Third-person follow camera and simultaneous multi-touch: left drag moves/strafe, right drag looks around.
-- Movement inertia, ground friction, slower movement in the river, swept tree/prop collision, and a jump button.
+- Replaced the placeholder/casual model with a textured KayKit Knight adventurer. The model includes an animated 41-joint rig plus selected helmet, cape, round shield and sword attachments.
+- Runtime locomotion uses the Idle, Walking_A and Running_A animation clips.
+- Left-side virtual joystick provides continuous analogue movement and strafing.
+- Swipe on the right side orbits the third-person camera; the character turns with the movement direction and follows the camera heading while standing.
+- Sprint and jump buttons, horizontal acceleration/deceleration, river drag, swept collision and camera follow.
+- Pause/start menu, help instructions and balanced/high graphics toggle.
 
-## Performance direction
-The code keeps a bounded 3 x 3 chunk window, builds at most one missing chunk per frame, and releases distant terrain buffers. Repeated assets are still separate draw calls; instancing, richer LOD, shadows and full physically based lighting remain future work.
+## Performance
+- C++ native renderer and Android AssetManager; cgltf parses GLB and stb_image decodes embedded base-colour images.
+- GPU skinning uses a 64-matrix uniform buffer (the current player has 41 joints).
+- 3 x 3 active chunk window; one missing chunk built per frame; distant buffers released.
+- Balanced quality is the default. High quality raises terrain detail and prop draw distance.
 
 ## Build
-Open in Android Studio. Install Android SDK 35, NDK 27.2.12479018, and CMake 3.22.1. GitHub Actions is configured to build a debug APK on pushes.
+Android SDK 35, NDK 27.2.12479018 and CMake 3.22.1. GitHub Actions builds a debug APK on pushes.
 
-## Status and limitations
-This is a playable-rendering prototype, not a finished realistic open-world game. The imported environment is stylized low-poly art rather than photorealistic scenery. The player has skeletal locomotion, but this is not a complete animation/state system. There is no full physics engine, NPC system, save system, dynamic weather or production-quality shadow pipeline. Android compilation and performance on the Condor NOVA 60i still need confirmed testing; no FPS, memory or thermal guarantees are claimed.
+## Status
+RIVERBOUND is still an early playable prototype, not a completed commercial open-world game. The world is stylized low-poly rather than photorealistic. It currently has no full quest/story campaign, NPC simulation, save/load system, dynamic weather, full rigid-body physics or production-quality shadow pipeline. Build success does not replace testing on the Condor NOVA 60i; FPS, memory and thermal behavior still need device measurements.
 
 ## Asset licences
-See `app/src/main/assets/models/ASSET_CREDITS.txt` and the accompanying license files for model sources and licence terms.
+See `app/src/main/assets/models/ASSET_CREDITS.txt` and the license files beside the assets.
