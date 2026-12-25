@@ -135,6 +135,15 @@ GLuint compileShader(GLenum type,const char*src){
     if(!ok){char log[1024];glGetShaderInfoLog(s,sizeof(log),nullptr,log);LOGE("Shader compile: %s",log);glDeleteShader(s);return 0;}
     return s;
 }
+GLuint linkProgramFromSources(const char*vsSource,const char*fsSource,const char*label){
+    GLuint v=compileShader(GL_VERTEX_SHADER,vsSource),f=compileShader(GL_FRAGMENT_SHADER,fsSource);
+    if(!v||!f){if(v)glDeleteShader(v);if(f)glDeleteShader(f);LOGE("%s shader compile failed",label);return 0;}
+    GLuint p=glCreateProgram();glAttachShader(p,v);glAttachShader(p,f);glLinkProgram(p);
+    glDeleteShader(v);glDeleteShader(f);
+    GLint ok=0;glGetProgramiv(p,GL_LINK_STATUS,&ok);
+    if(!ok){char log[1024];glGetProgramInfoLog(p,sizeof(log),nullptr,log);LOGE("%s program link: %s",label,log);glDeleteProgram(p);return 0;}
+    return p;
+}
 bool makeProgram(){
     const char*vs=R"(#version 300 es
     precision highp float;
@@ -182,12 +191,41 @@ bool makeProgram(){
       vec3 sky=vec3(0.49,0.67,0.76);
       fragColor=vec4(mix(lit,sky,fog),1.0);
     })";
-    GLuint v=compileShader(GL_VERTEX_SHADER,vs),f=compileShader(GL_FRAGMENT_SHADER,fs);
-    if(!v||!f)return false;
-    program=glCreateProgram();glAttachShader(program,v);glAttachShader(program,f);glLinkProgram(program);
-    glDeleteShader(v);glDeleteShader(f);
-    GLint ok=0;glGetProgramiv(program,GL_LINK_STATUS,&ok);
-    if(!ok){char log[1024];glGetProgramInfoLog(program,sizeof(log),nullptr,log);LOGE("Program link: %s",log);return false;}
+
+    program=linkProgramFromSources(vs,fs,"RIVERBOUND main");
+    if(!program){
+        LOGE("Trying safe GLES fallback renderer");
+        const char*fallbackVS=R"(#version 300 es
+        precision highp float;
+        layout(location=0) in vec3 aPos;layout(location=1) in vec3 aNormal;
+        layout(location=2) in vec3 aColor;layout(location=3) in vec2 aUV;
+        layout(location=4) in uvec4 aJoints;layout(location=5) in vec4 aWeights;
+        layout(std140) uniform SkinPalette { mat4 uBones[64]; };
+        uniform mat4 uMVP;uniform mat4 uModel;uniform vec3 uEye;
+        uniform int uSkinned;uniform int uWater;uniform float uTime;
+        out vec3 vColor;out vec3 vNormal;out float vDistance;out vec2 vUV;
+        void main(){
+          mat4 skin=mat4(1.0);
+          if(uSkinned==1)skin=uBones[aJoints.x]*aWeights.x+uBones[aJoints.y]*aWeights.y+uBones[aJoints.z]*aWeights.z+uBones[aJoints.w]*aWeights.w;
+          vec3 p=aPos;if(uWater==1)p.y+=sin(aPos.x*.62+uTime)*.025;
+          vec4 local=skin*vec4(p,1.0);vec4 world=uModel*local;
+          gl_Position=uMVP*local;vColor=aColor;vNormal=mat3(uModel*skin)*aNormal;vDistance=distance(world.xyz,uEye);vUV=aUV;
+        })";
+        const char*fallbackFS=R"(#version 300 es
+        precision mediump float;
+        in vec3 vColor;in vec3 vNormal;in float vDistance;in vec2 vUV;
+        uniform vec3 uLightDir;uniform sampler2D uAlbedo;uniform int uUseTexture;uniform int uWater;uniform float uTime;
+        out vec4 fragColor;
+        void main(){
+          vec3 base=vColor;if(uUseTexture==1)base*=texture(uAlbedo,vUV).rgb;
+          if(uWater==1)base=vec3(.035,.27,.38)+.025*sin(uTime+vUV.x*18.0);
+          float light=.48+.58*max(dot(normalize(vNormal),normalize(-uLightDir)),0.0);
+          float fog=clamp((vDistance-35.0)/100.0,0.0,.72);
+          fragColor=vec4(mix(base*light,vec3(.49,.67,.76),fog),1.0);
+        })";
+        program=linkProgramFromSources(fallbackVS,fallbackFS,"RIVERBOUND fallback");
+    }
+    if(!program)return false;
     mvpLoc=glGetUniformLocation(program,"uMVP");modelLoc=glGetUniformLocation(program,"uModel");
     lightLoc=glGetUniformLocation(program,"uLightDir");eyeLoc=glGetUniformLocation(program,"uEye");
     useTextureLoc=glGetUniformLocation(program,"uUseTexture");waterLoc=glGetUniformLocation(program,"uWater");
@@ -195,7 +233,7 @@ bool makeProgram(){
     const GLuint skinBlock=glGetUniformBlockIndex(program,"SkinPalette");
     if(skinBlock!=GL_INVALID_INDEX)glUniformBlockBinding(program,skinBlock,0);
     timeLoc=glGetUniformLocation(program,"uTime");albedoLoc=glGetUniformLocation(program,"uAlbedo");
-    glUseProgram(program);glUniform1i(albedoLoc,0);
+    glUseProgram(program);if(albedoLoc>=0)glUniform1i(albedoLoc,0);
     return true;
 }
 void makeGroundTexture(){
