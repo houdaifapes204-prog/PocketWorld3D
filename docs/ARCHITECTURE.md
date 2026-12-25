@@ -1,32 +1,36 @@
-# RIVERBOUND architecture
+# RIVERBOUND — Wild Coast architecture
 
 ## Runtime
-- Android Java Activity: landscape HUD/menu, analogue joystick, right-side camera swipe, sprint, jump, sword attack and dodge-roll controls.
-- C++ native engine: player controller, terrain, chunk manager, collision and GLES3 renderer.
-- Asset loader: Android AssetManager, cgltf GLB parser and stb_image embedded PNG/JPEG decoder.
+- Android Java Activity provides the landscape HUD/menu, left analogue joystick, right-side camera swipe, sprint, jump and pause.
+- C++ native runtime owns player movement, collision, chunk streaming and the OpenGL ES 3.0 renderer.
+- cgltf loads embedded GLB geometry, skin weights, animation clips and textures through Android AssetManager; stb_image decodes embedded images.
 
 ## World
-- 32 x 32 world-unit chunks and a bounded 3 x 3 active window.
-- Center terrain grid 24 x 24 in balanced mode; outer chunks 14 x 14. High mode uses denser 30/18 grids.
-- One missing chunk generated per frame. Distant terrain and water GPU buffers are released.
-- Imported environment props use shared model buffers and distance culling.
-- River bed with vertex-displaced water, procedural stone keep with four roofed towers, banners and gate, village buildings, bridges, waterfall and pond.
+- The scene is a natural island with procedural rolling terrain and four mountain masses.
+- Terrain height fades into a low coastal shelf; movement is bounded to the walkable island.
+- A reusable animated ocean mesh follows the player and surrounds the island.
+- A full-screen procedural sky shader renders a blue atmospheric gradient and drifting cloud noise.
+- Grass is generated as small crossed blade triangles and sways in the vertex shader.
+- Imported trees, bushes and rocks are streamed with the owning terrain chunk. Village, castle, road and river props are not loaded or rendered in this playtest.
+- The 3 x 3 active chunk window and distant GPU-buffer release keep the world bounded.
 
 ## Player
-- Optimized KayKit Knight character with one 41-joint skin and an embedded texture atlas.
-- The GLB contains Idle, Walking_A and Running_A clips; the renderer selects by horizontal movement speed.
-- A small list of unskinned attachments (helmet, cape, round shield, one-handed sword) is rendered through their animated bone-parent transforms.
-- GPU skinning uses a 64-matrix uniform-buffer palette.
+- Current playtest player is `models/casual_man.glb`, a skinned humanoid with 17 joints and Idle/Walk/Run animation clips.
+- The existing skinning system uses a 64-matrix palette, so this rig fits the current shader capacity.
+- If the skeletal renderer or GLB fails, the playtest hides the player instead of drawing the old primitive placeholder.
 
 ## Controls and movement
-- Left virtual joystick updates analogue movement axes continuously.
-- Movement is camera-relative. Right-side swipe queues camera yaw/pitch changes.
-- Actor heading follows velocity smoothly; while standing, camera orbit also turns the actor heading.
-- Movement is camera-relative; facing follows the intended travel direction. Sprint scales target speed, jump uses gravity plus a procedural skeletal pose, sword strikes use the character pack's melee clips, and dodge roll uses a short root rotation and tucked pose.
-- Horizontal acceleration/deceleration, river movement drag, tree/prop collision and camera follow.
-- Touch callbacks only queue input. OpenGL buffer release/rebuild and renderer changes occur on the GL render thread.
+- Left joystick movement is camera-relative and supports strafing.
+- Right-side touch drag orbits a damped third-person camera.
+- Sprint and jump remain as the only movement actions shown in the exploration HUD.
+- Touch callbacks queue input; OpenGL and buffer operations stay on the render thread.
 
-## Visuals and limitations
-- Textured low-poly environment, direction light, fog, animated water and quality toggle.
-- No real-time shadow maps, instancing, full PBR pipeline, NPC AI, quest campaign, save system or rigid-body physics engine yet.
-- Must profile on the target phone before raising the default detail levels.
+## Performance and limitations
+- The active scene uses a bounded 3 x 3 chunk window, distance-culling for props, and a single reusable ocean mesh.
+- Terrain, grass, cloud and water effects are procedural and intentionally bounded for mobile.
+- The imported trees and human model are licensed assets, not photogrammetry scans.
+- The art direction is more naturalistic than the older low-poly fantasy scene, but is not photorealistic or comparable to Red Dead Redemption.
+- A successful CI build does not prove frame rate, thermal behavior, animation quality, or touch feel on a physical phone. Profile on the Condor NOVA 60i before increasing density.
+
+## Player asset credit
+- "Casual Man" by vinish.dev, CC BY 4.0. Full attribution is in `app/src/main/assets/models/ASSET_CREDITS.txt`.
