@@ -50,6 +50,14 @@
 - Placed the new structures in the opening forest/river settlement to make the first explorable region feel like a populated fantasy village.
 - Added source and CC0 1.0 licensing notes; no existing models or gameplay systems were removed.
 
+## 2026-12-25 — Controls, camera and character animation polish
+- Added a normalized analog-stick response curve with a 10% dead zone, improved acceleration for direction reversals, and raised walk/sprint top speeds while retaining water movement drag and collision handling.
+- Split camera yaw/pitch into target and damped values; changed vertical orbit to a real spherical orbit so upward and downward swipes move the view in the expected direction.
+- Added a 0.20-second local-pose crossfade between idle, walk, run and action states using quaternion interpolation for rotations.
+- Adjusted locomotion playback rate to better follow movement speed and only select the run clip while sprint is held.
+- Increased the hero render scale modestly and added mobile-friendly hemisphere ambient, diffuse and restrained specular lighting in the main GLES shader.
+- All existing world chunks, GLB assets, gameplay actions, controls, streaming and fallback rendering paths remain in place.
+
 ## Verification
 - GitHub Actions Android build was triggered after the renderer and asset-loader changes. The latest status must be checked before claiming a successful build.
 - No target-phone FPS, memory or thermal measurements are available yet.
