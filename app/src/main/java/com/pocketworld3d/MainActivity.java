@@ -88,14 +88,14 @@ public final class MainActivity extends Activity {
         gameControls.addView(zone, zoneBox);
 
         TextView pause = actionButton("Ⅱ", 48, 0xB51B2924);
-        FrameLayout.LayoutParams pauseBox = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.END);
-        pauseBox.setMargins(0, dp(14), dp(18), 0);
+        FrameLayout.LayoutParams pauseBox = new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.TOP | Gravity.END);
+        pauseBox.setMargins(0, dp(9), dp(12), 0);
         gameControls.addView(pause, pauseBox);
         pause.setOnClickListener(v -> showMenu(true));
 
         joystick = new JoystickView();
-        FrameLayout.LayoutParams stickBox = new FrameLayout.LayoutParams(dp(164), dp(164), Gravity.BOTTOM | Gravity.START);
-        stickBox.setMargins(dp(22), 0, 0, dp(24));
+        FrameLayout.LayoutParams stickBox = new FrameLayout.LayoutParams(dp(132), dp(132), Gravity.BOTTOM | Gravity.START);
+        stickBox.setMargins(dp(12), 0, 0, dp(10));
         gameControls.addView(joystick, stickBox);
 
         TextView cameraHint = new TextView(this);
@@ -103,20 +103,20 @@ public final class MainActivity extends Activity {
         cameraHint.setTextColor(0xDDEAF1E5);
         cameraHint.setTextSize(10);
         cameraHint.setShadowLayer(4f, 0f, 1f, Color.BLACK);
-        FrameLayout.LayoutParams cameraHintBox = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        cameraHintBox.bottomMargin = dp(20);
+        FrameLayout.LayoutParams cameraHintBox = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        cameraHintBox.topMargin = dp(12);
         gameControls.addView(cameraHint, cameraHintBox);
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(Gravity.CENTER_VERTICAL);
-        FrameLayout.LayoutParams actionsBox = new FrameLayout.LayoutParams(-2, dp(94), Gravity.BOTTOM | Gravity.END);
-        actionsBox.setMargins(0, 0, dp(20), dp(22));
+        FrameLayout.LayoutParams actionsBox = new FrameLayout.LayoutParams(-2, dp(72), Gravity.BOTTOM | Gravity.END);
+        actionsBox.setMargins(0, 0, dp(12), dp(10));
         gameControls.addView(actions, actionsBox);
 
-        TextView sprint = actionButton("ركض", 70, 0xB5274938);
-        LinearLayout.LayoutParams sprintBox = new LinearLayout.LayoutParams(dp(70), dp(70));
-        sprintBox.setMargins(0, 0, dp(12), 0);
+        TextView sprint = actionButton("ركض", 56, 0xB5274938);
+        LinearLayout.LayoutParams sprintBox = new LinearLayout.LayoutParams(dp(56), dp(56));
+        sprintBox.setMargins(0, 0, dp(8), 0);
         actions.addView(sprint, sprintBox);
         sprint.setOnTouchListener((v, event) -> {
             int action = event.getActionMasked();
@@ -133,8 +133,8 @@ public final class MainActivity extends Activity {
             return true;
         });
 
-        TextView jump = actionButton("قفز", 82, 0xD1C69A58);
-        LinearLayout.LayoutParams jumpBox = new LinearLayout.LayoutParams(dp(82), dp(82));
+        TextView jump = actionButton("قفز", 66, 0xD1C69A58);
+        LinearLayout.LayoutParams jumpBox = new LinearLayout.LayoutParams(dp(66), dp(66));
         actions.addView(jump, jumpBox);
         jump.setOnClickListener(v -> nativeTouch(0f, 0f, 3));
 
