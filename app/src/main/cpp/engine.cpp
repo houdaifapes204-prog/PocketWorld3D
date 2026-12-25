@@ -62,10 +62,10 @@ float playerX=0.f,playerZ=0.f,yaw=0.f,yawTarget=0.f,playerFacingYaw=0.f,cameraPi
 float velocityX=0.f,velocityZ=0.f,jumpY=0.f,jumpVelocity=0.f,animationTime=0.f;
 std::mutex inputMutex;
 float moveStickX=0.f,moveStickY=0.f,lookPendingX=0.f,lookPendingY=0.f;
-bool sprintRequested=false,qualityRequestPending=false,qualityRequested=false;
+bool sprintRequested=false,qualityRequestPending=false,qualityRequested=false,blockHeld=false;
 bool jumpRequestPending=false,resetRequestPending=false;
 bool attackRequestPending=false,rollRequestPending=false;
-enum PlayerAction { ACTION_NONE=0, ACTION_JUMP=1, ACTION_ATTACK=2, ACTION_ROLL=3 };
+enum PlayerAction { ACTION_NONE=0, ACTION_JUMP=1, ACTION_ATTACK=2, ACTION_ROLL=3, ACTION_BLOCK=4 };
 PlayerAction playerAction=ACTION_NONE;
 float playerActionTime=0.f,playerActionDuration=0.f,rollFacingYaw=0.f;
 std::vector<float> poseBlendTranslation,poseBlendRotation,poseBlendScale;
@@ -699,7 +699,8 @@ void simulate(float dt){
     else{stickX=0.f;stickForward=0.f;}
     const bool hasInput=inputLength>.025f;
     const bool inWater=inRiver(playerX,playerZ);
-    const float topSpeed=(sprintNow?5.15f:3.45f)*(inWater?.68f:1.f);
+    const float blockSpeedScale=playerAction==ACTION_BLOCK?.42f:1.f;
+    const float topSpeed=(sprintNow?5.15f:3.45f)*(inWater?.68f:1.f)*blockSpeedScale;
     float targetX=(std::sin(yaw)*stickForward+std::cos(yaw)*stickX)*topSpeed*inputLength;
     float targetZ=(-std::cos(yaw)*stickForward+std::sin(yaw)*stickX)*topSpeed*inputLength;
     if(playerAction==ACTION_ROLL){
@@ -734,7 +735,7 @@ void simulate(float dt){
     if(playerAction!=ACTION_NONE){
         playerActionTime+=dt;
         const bool finished=(playerAction==ACTION_JUMP&&playerActionTime>.18f&&jumpY<=0.f&&jumpVelocity<=0.f)
-            ||(playerAction!=ACTION_JUMP&&playerActionTime>=playerActionDuration);
+            ||(playerAction!=ACTION_JUMP&&playerAction!=ACTION_BLOCK&&playerActionTime>=playerActionDuration);
         if(finished){playerAction=ACTION_NONE;playerActionTime=0.f;playerActionDuration=0.f;activeAttackClip=-1;}
     }
     const float animationRate=speed>3.45f
@@ -752,7 +753,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeInit
     {
         std::lock_guard<std::mutex> lock(inputMutex);
         moveStickX=moveStickY=lookPendingX=lookPendingY=0.f;
-        sprintRequested=false;qualityRequestPending=false;
+        sprintRequested=false;qualityRequestPending=false;blockHeld=false;
         jumpRequestPending=false;resetRequestPending=false;attackRequestPending=false;rollRequestPending=false;
     }
     velocityX=velocityZ=jumpY=jumpVelocity=0.f;
@@ -798,6 +799,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeTouc
         attackRequestPending=true;
     }else if(action==11){
         rollRequestPending=true;
+    }else if(action==12){
+        blockHeld=true;
+    }else if(action==13){
+        blockHeld=false;
     }else if(action==4){
         moveStickX=std::clamp(dx,-1.f,1.f);
         moveStickY=std::clamp(dy,-1.f,1.f);
@@ -819,7 +824,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeTouc
 extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRender(JNIEnv*,jclass,jfloat deltaSeconds){
     if(!program){glClearColor(.49f,.67f,.76f,1.f);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);return;}
     float lookX=0.f,lookY=0.f;
-    bool doJump=false,doAttack=false,doRoll=false,doReset=false,doQuality=false,requestedQuality=false;
+    bool doJump=false,doAttack=false,doRoll=false,doReset=false,doQuality=false,requestedQuality=false,blockNow=false;
     {
         std::lock_guard<std::mutex> lock(inputMutex);
         lookX=lookPendingX;lookY=lookPendingY;lookPendingX=lookPendingY=0.f;
@@ -827,7 +832,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRend
         doAttack=attackRequestPending;attackRequestPending=false;doRoll=rollRequestPending;rollRequestPending=false;
         doReset=resetRequestPending;resetRequestPending=false;
         doQuality=qualityRequestPending;qualityRequestPending=false;
-        requestedQuality=qualityRequested;
+        requestedQuality=qualityRequested;blockNow=blockHeld;
     }
         const float frameDt=std::clamp(deltaSeconds,0.f,.05f);
     yawTarget=std::atan2(std::sin(yawTarget-lookX*4.0f),std::cos(yawTarget-lookX*4.0f));
@@ -841,6 +846,12 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRend
     if(doReset){
         playerX=0.f;playerZ=0.f;yaw=yawTarget=0.f;playerFacingYaw=0.f;
         velocityX=velocityZ=0.f;jumpY=jumpVelocity=0.f;
+    }
+    if(blockNow&&playerCharacter.blockClip>=0&&playerAction!=ACTION_ROLL&&playerAction!=ACTION_JUMP&&playerAction!=ACTION_ATTACK){
+        if(playerAction!=ACTION_BLOCK){playerAction=ACTION_BLOCK;playerActionTime=0.f;
+            playerActionDuration=playerCharacter.clips[(size_t)playerCharacter.blockClip].duration;activeAttackClip=-1;}
+    }else if(!blockNow&&playerAction==ACTION_BLOCK){
+        playerAction=ACTION_NONE;playerActionTime=0.f;playerActionDuration=0.f;
     }
     if(doJump&&jumpY<=0.f&&jumpVelocity<=0.f&&playerAction!=ACTION_ROLL){
         jumpVelocity=5.3f;playerAction=ACTION_JUMP;playerActionTime=0.f;playerActionDuration=.82f;activeAttackClip=-1;
@@ -893,14 +904,21 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRend
     int locomotion=playerCharacter.idleClip;
     if(sprintActiveFrame&&playerSpeed>2.2f&&playerCharacter.runClip>=0)locomotion=playerCharacter.runClip;
     else if(playerSpeed>.16f&&playerCharacter.walkClip>=0)locomotion=playerCharacter.walkClip;
-    const int selectedClip=(playerAction==ACTION_ATTACK&&activeAttackClip>=0)?activeAttackClip:locomotion;
+    const int selectedClip=(playerAction==ACTION_ATTACK&&activeAttackClip>=0)?activeAttackClip:
+        (playerAction==ACTION_BLOCK&&playerCharacter.blockClip>=0)?playerCharacter.blockClip:locomotion;
     const int actionMode=(int)playerAction;
     if(selectedClip!=previousLocomotionClip||actionMode!=previousPoseAction){
         capturePoseBlend();if(selectedClip!=previousLocomotionClip)characterTime=0.f;
         previousLocomotionClip=selectedClip;previousPoseAction=actionMode;
     }
     if(playerCharacter.loaded){
-        pw::updateCharacter(playerCharacter,selectedClip,(playerAction==ACTION_ATTACK)?playerActionTime:characterTime);
+        float clipTime=characterTime;
+        if(playerAction==ACTION_ATTACK)clipTime=playerActionTime;
+        else if(playerAction==ACTION_BLOCK&&playerCharacter.blockClip>=0){
+            const float duration=playerCharacter.clips[(size_t)playerCharacter.blockClip].duration;
+            clipTime=duration>0.f?std::min(playerActionTime,std::max(0.f,duration-.001f)):0.f;
+        }
+        pw::updateCharacter(playerCharacter,selectedClip,clipTime);
         if(playerAction==ACTION_JUMP||playerAction==ACTION_ROLL){
             applyProceduralActionPose(playerCharacter,playerAction,playerActionTime,playerActionDuration);
             pw::rebuildCharacterPose(playerCharacter);

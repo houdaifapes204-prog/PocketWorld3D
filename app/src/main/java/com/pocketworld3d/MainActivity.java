@@ -146,6 +146,25 @@ public final class MainActivity extends Activity {
         actions.addView(roll, rollBox);
         roll.setOnClickListener(v -> nativeTouch(0f, 0f, 11));
 
+        TextView guard = actionButton("صد", 46, 0xB5546477);
+        LinearLayout.LayoutParams guardBox = new LinearLayout.LayoutParams(dp(46), dp(46));
+        guardBox.setMargins(dp(4), 0, 0, 0);
+        actions.addView(guard, guardBox);
+        guard.setOnTouchListener((v, event) -> {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                nativeTouch(0f, 0f, 12);
+                guard.setAlpha(.72f);
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                nativeTouch(0f, 0f, 13);
+                guard.setAlpha(1f);
+                return true;
+            }
+            return true;
+        });
+
         world.setOnTouchListener((view, event) -> {
             final int action = event.getActionMasked();
             final int index = event.getActionIndex();
@@ -296,7 +315,7 @@ public final class MainActivity extends Activity {
             } else {
                 new AlertDialog.Builder(this)
                     .setTitle("طريقة اللعب")
-                    .setMessage("• الجويستيك يسار الشاشة للحركة.\n• اسحب يمين الشاشة لتدوير الكاميرا.\n• زر ركض للسرعة، وزر قفز لتجاوز العوائق.")
+                    .setMessage("• الجويستيك يسار الشاشة للحركة.\n• اسحب يمين الشاشة لتدوير الكاميرا.\n• زر ركض للسرعة، وزر قفز لتجاوز العوائق، واضغط مطولاً على (صد) لرفع الدرع.")
                     .setPositiveButton("فهمت", (dialog, which) -> dialog.dismiss())
                     .show();
             }

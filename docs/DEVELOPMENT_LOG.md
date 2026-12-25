@@ -58,6 +58,12 @@
 - Increased the hero render scale modestly and added mobile-friendly hemisphere ambient, diffuse and restrained specular lighting in the main GLES shader.
 - All existing world chunks, GLB assets, gameplay actions, controls, streaming and fallback rendering paths remain in place.
 
+## 2026-12-25 — Full knight animation set and shield guard
+- Inspected the existing player GLB metadata: it contains 11 named clips and a 41-joint rig.
+- Expanded the native animation loader to retain all 11 clips instead of discarding ranged reload/shoot, Blocking, Cheer, Death_A and Hit_A.
+- Added a held shield-guard control that uses the authored Blocking clip, blends into/out of the pose and slows player movement while held.
+- Kept existing attack, jump, roll, locomotion and world systems intact; unused reaction/emote clips remain loaded for later gameplay integration.
+
 ## Verification
 - GitHub Actions Android build was triggered after the renderer and asset-loader changes. The latest status must be checked before claiming a successful build.
 - No target-phone FPS, memory or thermal measurements are available yet.

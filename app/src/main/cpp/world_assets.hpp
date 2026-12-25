@@ -66,6 +66,12 @@ struct CharacterAsset {
     int runClip=-1;
     int attackChopClip=-1;
     int attackSliceClip=-1;
+    int reloadClip=-1;
+    int shootClip=-1;
+    int blockClip=-1;
+    int cheerClip=-1;
+    int deathClip=-1;
+    int hitClip=-1;
 };
 
 bool loadModel(AAssetManager* manager,const char* path,ModelAsset& out);

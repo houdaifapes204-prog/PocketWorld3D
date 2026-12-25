@@ -349,7 +349,13 @@ bool loadCharacter(AAssetManager*manager,const char*path,CharacterAsset&out){
         const bool run=(src.name&&std::strcmp(src.name,"Running_A")==0);
         const bool attackChop=(src.name&&std::strcmp(src.name,"1H_Melee_Attack_Chop")==0);
         const bool attackSlice=(src.name&&std::strcmp(src.name,"1H_Melee_Attack_Slice_Diagonal")==0);
-        if(!idle&&!walk&&!run&&!attackChop&&!attackSlice)continue;
+        const bool reload=(src.name&&std::strcmp(src.name,"1H_Ranged_Reload")==0);
+        const bool shoot=(src.name&&std::strcmp(src.name,"1H_Ranged_Shoot")==0);
+        const bool block=(src.name&&std::strcmp(src.name,"Blocking")==0);
+        const bool cheer=(src.name&&std::strcmp(src.name,"Cheer")==0);
+        const bool death=(src.name&&std::strcmp(src.name,"Death_A")==0);
+        const bool hit=(src.name&&std::strcmp(src.name,"Hit_A")==0);
+        if(!idle&&!walk&&!run&&!attackChop&&!attackSlice&&!reload&&!shoot&&!block&&!cheer&&!death&&!hit)continue;
         AnimationClip clip;clip.name=src.name?src.name:"";clip.duration=0.f;
         for(cgltf_size ci=0;ci<src.channels_count;ci++){
             const cgltf_animation_channel&channel=src.channels[ci];
@@ -379,6 +385,12 @@ bool loadCharacter(AAssetManager*manager,const char*path,CharacterAsset&out){
             if(run)out.runClip=index;
             if(attackChop)out.attackChopClip=index;
             if(attackSlice)out.attackSliceClip=index;
+            if(reload)out.reloadClip=index;
+            if(shoot)out.shootClip=index;
+            if(block)out.blockClip=index;
+            if(cheer)out.cheerClip=index;
+            if(death)out.deathClip=index;
+            if(hit)out.hitClip=index;
             out.clips.push_back(std::move(clip));
         }
     }
@@ -445,6 +457,8 @@ void releaseCharacter(CharacterAsset&character){
     character.parts.clear();character.nodes.clear();character.skins.clear();character.clips.clear();character.textures.clear();
     character.loaded=false;character.idleClip=character.walkClip=character.runClip=-1;
     character.attackChopClip=character.attackSliceClip=-1;
+    character.reloadClip=character.shootClip=character.blockClip=-1;
+    character.cheerClip=character.deathClip=character.hitClip=-1;
 }
 
 }
