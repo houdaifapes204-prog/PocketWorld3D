@@ -168,7 +168,7 @@ bool makeProgram(){
     layout(location=5) in vec4 aWeights;
     layout(std140) uniform SkinPalette { mat4 uBones[64]; };
     uniform mat4 uMVP;uniform mat4 uModel;uniform vec3 uEye;uniform int uSkinned;uniform int uWater;uniform float uTime;
-    out vec3 vColor;out vec3 vNormal;out float vDistance;out vec2 vUV;
+    out vec3 vColor;out vec3 vNormal;out vec3 vWorldPos;out float vDistance;out vec2 vUV;
     void main(){
       mat4 skin=mat4(1.0);
       if(uSkinned==1){
@@ -179,16 +179,19 @@ bool makeProgram(){
       if(uWater==1){displaced.y+=sin(aPos.x*0.62+uTime*1.35)*0.045+sin(aPos.z*0.78-uTime*1.08)*0.026;}
       vec4 local=skin*vec4(displaced,1.0);
       vec4 world=uModel*local;gl_Position=uMVP*local;
-      vColor=aColor;vNormal=mat3(uModel*skin)*aNormal;vDistance=distance(world.xyz,uEye);vUV=aUV;
+      vColor=aColor;vNormal=mat3(uModel*skin)*aNormal;vWorldPos=world.xyz;vDistance=distance(world.xyz,uEye);vUV=aUV;
     })";
     const char*fs=R"(#version 300 es
     precision mediump float;
-    in vec3 vColor;in vec3 vNormal;in float vDistance;in vec2 vUV;
-    uniform vec3 uLightDir;uniform sampler2D uAlbedo;
+    in vec3 vColor;in vec3 vNormal;in vec3 vWorldPos;in float vDistance;in vec2 vUV;
+    uniform vec3 uLightDir;uniform vec3 uEye;uniform sampler2D uAlbedo;
     uniform int uUseTexture;uniform int uWater;uniform float uTime;
     out vec4 fragColor;
     void main(){
-      float diffuse=max(dot(normalize(vNormal),normalize(-uLightDir)),0.0);
+      vec3 N=normalize(vNormal),L=normalize(-uLightDir),V=normalize(uEye-vWorldPos);
+      float diffuse=max(dot(N,L),0.0);
+      float hemisphere=0.40+0.18*max(N.y,0.0);
+      float specular=pow(max(dot(N,normalize(L+V)),0.0),28.0)*0.10;
       vec3 base=vColor;
       if(uUseTexture==1) base*=texture(uAlbedo,vUV).rgb;
       if(uWater==1){
@@ -199,7 +202,7 @@ bool makeProgram(){
         base+=vec3(0.18,0.24,0.23)*sparkle+vec3(0.30,0.42,0.36)*edge*0.42;
         diffuse=max(diffuse,0.62);
       }
-      vec3 lit=base*(0.46+0.66*diffuse);
+      vec3 lit=base*(hemisphere+0.58*diffuse)+vec3(specular);
       float fog=clamp((vDistance-35.0)/100.0,0.0,0.78);
       vec3 sky=vec3(0.49,0.67,0.76);
       fragColor=vec4(mix(lit,sky,fog),1.0);
@@ -888,7 +891,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeRend
     const float rollAngle=(playerAction==ACTION_ROLL)?rollProgress*2.f*PI:0.f;
     makeCharacterModelMatrix(actorModel,playerX,ground+jumpY+bob,playerZ,playerFacingYaw+PI,rollAngle,.92f);
     int locomotion=playerCharacter.idleClip;
-    if((playerSpeed>3.05f||(sprintActiveFrame&&playerSpeed>2.2f))&&playerCharacter.runClip>=0)locomotion=playerCharacter.runClip;
+    if(sprintActiveFrame&&playerSpeed>2.2f&&playerCharacter.runClip>=0)locomotion=playerCharacter.runClip;
     else if(playerSpeed>.16f&&playerCharacter.walkClip>=0)locomotion=playerCharacter.walkClip;
     const int selectedClip=(playerAction==ACTION_ATTACK&&activeAttackClip>=0)?activeAttackClip:locomotion;
     const int actionMode=(int)playerAction;
