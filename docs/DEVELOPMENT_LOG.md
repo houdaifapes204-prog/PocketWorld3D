@@ -29,6 +29,14 @@
 - Expanded the starter area with additional farm and village structures; added simple collision radii to solid buildings and props.
 - Completed the model-path table for the expanded asset set.
 
+## 2026-12-25 — RIVERBOUND controls and player revision
+- Renamed the in-game title to RIVERBOUND and designed a dedicated Arabic start/pause menu and HUD.
+- Added a drawn on-screen analogue joystick, right-side camera swipe, sprint and jump controls.
+- Changed movement to camera-relative acceleration/deceleration and smoothed actor facing; selected Idle/Walking_A/Running_A based on actual speed.
+- Replaced the casual placeholder character with an optimized KayKit Knight GLB (41 joints, embedded texture, locomotion clips) and selected helmet/cape/shield/sword attachments.
+- Touch input is queued from the UI thread and applied on the render thread, so quality changes and world buffer rebuilds no longer call OpenGL from the Activity thread.
+- Added balanced/high world detail setting.
+
 ## Verification
 - GitHub Actions Android build was triggered after the renderer and asset-loader changes. The latest status must be checked before claiming a successful build.
 - No target-phone FPS, memory or thermal measurements are available yet.
