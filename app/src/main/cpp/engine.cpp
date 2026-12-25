@@ -48,6 +48,7 @@ pw::CharacterAsset playerCharacter;
 GLuint boneBuffer=0;
 AAssetManager* assetManager=nullptr;
 GLuint program=0,playerBuffer=0,groundTexture=0;
+bool simpleRenderer=false;
 GLsizei playerCount=0;
 GLint mvpLoc=-1,modelLoc=-1,lightLoc=-1,eyeLoc=-1;
 GLint useTextureLoc=-1,waterLoc=-1,timeLoc=-1,albedoLoc=-1,skinnedLoc=-1;
@@ -138,13 +139,18 @@ GLuint compileShader(GLenum type,const char*src){
 GLuint linkProgramFromSources(const char*vsSource,const char*fsSource,const char*label){
     GLuint v=compileShader(GL_VERTEX_SHADER,vsSource),f=compileShader(GL_FRAGMENT_SHADER,fsSource);
     if(!v||!f){if(v)glDeleteShader(v);if(f)glDeleteShader(f);LOGE("%s shader compile failed",label);return 0;}
-    GLuint p=glCreateProgram();glAttachShader(p,v);glAttachShader(p,f);glLinkProgram(p);
+    GLuint p=glCreateProgram();glAttachShader(p,v);glAttachShader(p,f);
+    glBindAttribLocation(p,0,"aPos");glBindAttribLocation(p,1,"aNormal");
+    glBindAttribLocation(p,2,"aColor");glBindAttribLocation(p,3,"aUV");
+    glBindAttribLocation(p,4,"aJoints");glBindAttribLocation(p,5,"aWeights");
+    glLinkProgram(p);
     glDeleteShader(v);glDeleteShader(f);
     GLint ok=0;glGetProgramiv(p,GL_LINK_STATUS,&ok);
     if(!ok){char log[1024];glGetProgramInfoLog(p,sizeof(log),nullptr,log);LOGE("%s program link: %s",label,log);glDeleteProgram(p);return 0;}
     return p;
 }
 bool makeProgram(){
+    simpleRenderer=false;
     const char*vs=R"(#version 300 es
     precision highp float;
     layout(location=0) in vec3 aPos;
@@ -220,6 +226,49 @@ bool makeProgram(){
           fragColor=vec4(mix(base*light,vec3(.49,.67,.76),fog),1.0);
         })";
         program=linkProgramFromSources(fallbackVS,fallbackFS,"RIVERBOUND fallback");
+    }
+    // Emergency renderer: deliberately tiny shader for mobile drivers that reject
+    // the full skinning shader and the first fallback. It still draws textured GLB
+    // environment assets and the complete streamed terrain/water geometry.
+    if(!program){
+        const char*safeVS=R"(#version 300 es
+        precision highp float;
+        layout(location=0) in vec3 aPos;
+        layout(location=2) in vec3 aColor;
+        layout(location=3) in vec2 aUV;
+        uniform mat4 uMVP;
+        out vec3 vColor;out vec2 vUV;
+        void main(){gl_Position=uMVP*vec4(aPos,1.0);vColor=aColor;vUV=aUV;}
+        )";
+        const char*safeFS=R"(#version 300 es
+        precision mediump float;
+        in vec3 vColor;in vec2 vUV;
+        uniform sampler2D uAlbedo;uniform int uUseTexture;uniform int uWater;uniform float uTime;
+        out vec4 fragColor;
+        void main(){
+          vec3 base=vColor;
+          if(uUseTexture==1)base*=texture(uAlbedo,vUV).rgb;
+          if(uWater==1){
+            float wave=0.5+0.5*sin(vUV.x*18.0+uTime*1.4)*sin(vUV.y*12.0-uTime);
+            base=mix(vec3(0.025,0.16,0.23),vec3(0.09,0.43,0.53),wave);
+          }
+          fragColor=vec4(base,1.0);
+        })";
+        program=linkProgramFromSources(safeVS,safeFS,"RIVERBOUND emergency GLES3");
+        if(program){simpleRenderer=true;LOGI("Emergency GLES3 renderer active");}
+    }
+    // Last compatibility path: GLSL ES 1.00 shaders on a GLES 3 context.
+    if(!program){
+        const char*compatVS=R"(attribute vec3 aPos;attribute vec3 aColor;attribute vec2 aUV;
+        uniform mat4 uMVP;varying vec3 vColor;varying vec2 vUV;
+        void main(){gl_Position=uMVP*vec4(aPos,1.0);vColor=aColor;vUV=aUV;})";
+        const char*compatFS=R"(precision mediump float;varying vec3 vColor;varying vec2 vUV;
+        uniform sampler2D uAlbedo;uniform int uUseTexture;uniform int uWater;uniform float uTime;
+        void main(){vec3 base=vColor;if(uUseTexture==1)base*=texture2D(uAlbedo,vUV).rgb;
+        if(uWater==1){float w=0.5+0.5*sin(vUV.x*18.0+uTime)*sin(vUV.y*12.0-uTime);
+        base=mix(vec3(0.025,0.16,0.23),vec3(0.09,0.43,0.53),w);}gl_FragColor=vec4(base,1.0);})";
+        program=linkProgramFromSources(compatVS,compatFS,"RIVERBOUND GLSL100 compatibility");
+        if(program){simpleRenderer=true;LOGI("GLSL ES 1.00 compatibility renderer active");}
     }
     if(!program)return false;
     mvpLoc=glGetUniformLocation(program,"uMVP");modelLoc=glGetUniformLocation(program,"uModel");
@@ -436,8 +485,24 @@ void buildChunk(Chunk&c,int detail){
     }
     if(c.x==-1&&c.z==-1)
         addProp(c,M_WINDMILL,-23.f,-19.f,.12f,.78f,.16f,1.7f);
-    if(c.x==0&&c.z==-1)
+    if(c.x==0&&c.z==-1){
         addProp(c,M_STONE_BRIDGE,riverCenter(-15.f),-15.f,0.f,.46f,.57f,0.f);
+        // A visible landmark corridor in front of the initial camera direction.
+        addProp(c,M_WATERFALL,riverCenter(-27.f),-27.f,PI*.5f,.34f,.12f,1.25f);
+        addProp(c,M_BROADLEAF,riverCenter(-22.f)-7.f,-22.f,.7f,.82f,0.f,.55f);
+        addProp(c,M_PINE_TALL,riverCenter(-22.f)+7.f,-22.f,1.1f,.78f,0.f,.55f);
+        addProp(c,M_BUSH,riverCenter(-20.f)-4.f,-20.f,.2f,.72f,.04f,.42f);
+    }
+    if(c.x==1&&c.z==-1){
+        addProp(c,M_POND,24.f,-18.f,.1f,.36f,0.f,0.f);
+        addProp(c,M_CABIN,23.f,-27.f,-.25f,.70f,.02f,2.4f);
+        addProp(c,M_FARM_GATE,15.f,-8.f,.35f,.56f,.12f,1.25f);
+    }
+    if(c.x==-1&&c.z==-1){
+        addProp(c,M_WINDMILL,-23.f,-19.f,.12f,.78f,.16f,1.7f);
+        addProp(c,M_STORE,-24.f,-28.f,-.15f,.67f,.16f,2.8f);
+        addProp(c,M_BARN,-10.f,-25.f,.35f,.48f,.62f,2.2f);
+    }
 }
 void releaseChunk(Chunk&c){
     if(c.ground)glDeleteBuffers(1,&c.ground);
@@ -628,8 +693,14 @@ extern "C" JNIEXPORT void JNICALL Java_com_pocketworld3d_MainActivity_nativeInit
     for(auto&model:worldModels)pw::releaseModel(model);
     pw::releaseCharacter(playerCharacter);
     loadWorldModels();createKingdomCastle();
-    const bool characterLoaded=pw::loadCharacter(assetManager,"models/player_hero.glb",playerCharacter);
-    if(!characterLoaded)buildFallbackPlayer();
+    if(simpleRenderer){
+        // The emergency colour renderer cannot evaluate skeletal UBOs. Keep a
+        // clean, visible low-poly hero rather than drawing an unskinned broken rig.
+        buildFallbackPlayer();
+    }else{
+        const bool characterLoaded=pw::loadCharacter(assetManager,"models/player_hero.glb",playerCharacter);
+        if(!characterLoaded)buildFallbackPlayer();
+    }
     if(boneBuffer)glDeleteBuffers(1,&boneBuffer);
     glGenBuffers(1,&boneBuffer);
     glBindBuffer(GL_UNIFORM_BUFFER,boneBuffer);
